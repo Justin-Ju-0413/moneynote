@@ -9,6 +9,9 @@ async function recordViaChat(page: Page, text: string): Promise<void> {
 
 test.describe('统计页', () => {
   test('导入示例账单后,月视图摘要/分类图例/月度对比卡正确', async ({ page }) => {
+    // 从固定的 9 月开始，两次翻页总能到达样例账单所在的 7 月。
+    await page.clock.setFixedTime(new Date(2026, 8, 15, 12))
+
     // 造数：导入 public/sample-data.csv（2026-07 三笔：支出 18.50 + 6.00，收入 500）。
     // 该格式非内置模板 → 触发模板学习流，ColumnMappingDialog 默认建议已含 date/amount/direction 列
     await page.goto('/settings')
