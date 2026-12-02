@@ -1,194 +1,89 @@
-<div align="center">
+<a name="-moneynote--ai-智能记账"></a>
 
-# 💰 MoneyNote · AI 智能记账
+# MoneyNote · 本地优先的个人记账应用
 
-**本地优先的个人记账 PWA — 自然语言就能记账**
+中文 · [English](README.en.md)
 
-<p>
-  <a href="https://github.com/Justin-Ju-0413/moneynote/releases">
-    <img src="https://img.shields.io/github/v/release/Justin-Ju-0413/moneynote?style=flat-square&logo=github" alt="release" />
-  </a>
-  <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=white" alt="React 19" />
-  <img src="https://img.shields.io/badge/PWA-Ready-5A0FC8?style=flat-square&logo=pwa" alt="PWA" />
-  <img src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square" alt="license" />
-  <a href="https://github.com/Justin-Ju-0413/moneynote/stargazers">
-    <img src="https://img.shields.io/github/stars/Justin-Ju-0413/moneynote?style=social" alt="stars" />
-  </a>
-</p>
+把支付宝或微信账单导入自己的账本，到「明细」核对疑似重复的流水，再看这个月的钱花去了哪里。记账、导入、预算和统计都可以在浏览器本地完成，无需注册或配置 API Key。
 
-ChatGPT 式对话记账 · AI 工作台 · 账单导入 · 模糊去重
-<br>数据全部存浏览器 IndexedDB · API Key 本地加密 · AI 请求脱敏
+<a name="-快速开始"></a>
+<a name="no-api-key-demo--无-key-演示"></a>
 
-[功能特性](#功能特性) · [快速开始](#快速开始) · [验证](#verification--验证) · [状态](#current-status--当前状态) · [FAQ](#常见问题)
+## 快速开始
 
-</div>
-
-## 📸 Screenshots / 演示
-
-| 对话记账 / Chat entry | 统计 / Stats |
-|---|---|
-| ![Home](docs/screenshots/home.png) | ![Stats](docs/screenshots/stats.png) |
-
-## ✨ 功能特性
-
-### 🤖 对话记账
-- **ChatGPT 式交互**：说一句话就能记一笔、查账单、改分类、删记录
-- **5 种意图识别**：记一笔 / 查询 / 修改 / 删除 / 闲聊，数据变更前弹出确认卡片
-- **混合解析策略**：本地规则 5 阶段管线 + LLM 增强，速度快又准
-
-### 📊 AI 工作台
-- **四类 AI 任务**：综合审计 · 自动归类 · 智能查重 · 月度摘要
-- **逐条审核**：AI 建议全部人工确认后应用，不瞎改数据
-- **结果缓存**：按流水签名缓存，重跑不重复消耗 API
-- **超量分批**：数据多也不怕，带进度条，可强制刷新
-- **月度摘要**：任意月份一键生成
-
-### 🧹 模糊去重
-- 基于相似度 + 时间窗的可配置查重算法
-- amount 排序剪枝，大数据量也很快
-- 保留 A / 保留 B / 忽略，三键操作
-
-### 📈 统计 & 预算
-- 分类饼图 · 趋势折线 · 预算追踪
-- 全量明细搜索筛选，支持多维度过滤
-
-### 🔒 数据安全 & 隐私
-- `storage.persist()` 防浏览器驱逐
-- 自动防抖快照（保留 10 份）+ 手动备份/恢复
-- 删除 / 去重合并 / 应用分类均支持 **5 秒撤销**
-- API Key 用 AES-GCM 加密存本地
-- AI 请求自动脱敏：手机号 / 订单号 / 身份证 / 邮箱 / 带称呼姓名
-
-### 📱 PWA
-- 可安装到桌面，离线可用
-- 路由级懒加载，首屏 ~150kB gzip
-
-### 🖥 桌面应用（Tauri，macOS）
-把同一套代码包成原生桌面应用：双击图标直接打开（无需起服务器），**关闭窗口即退出**，单实例防重复打开，数据仍存在本机 IndexedDB。
+用仓库自带的三笔虚构流水体验导入。准备好 Git 和 npm，以下步骤已在 Node.js 24 上验证。
 
 ```bash
-npm run desktop:build    # 产出 .app + dmg（首次需 Rust 工具链）
-npm run desktop:install  # 把 .app 安装到 /Applications
-npm run desktop:dev      # 带热重载开发桌面端
-```
-
-产物位于 `src-tauri/target/release/bundle/`（`macos/MoneyNote.app` 与 `dmg/`）。桌面端与浏览器 PWA 是两个独立存储，已有数据可在设置页用「备份/导出」迁移。
-
-## 🚀 快速开始
-
-```bash
-# 安装依赖
-npm install
-
-# 开发服务器
-npm run dev
-
-# 构建生产版本
-npm run build
-
-# 代码检查 & 单测
-npm run lint
-npm test
-```
-
-> AI 配置在「设置」页：选服务商预设（DeepSeek / OpenAI / 通义千问 / OpenCode Go / 自定义），填 API Key 与模型。
-> 未配置时 AI 工作台自动回退到本地启发式规则，不影响基础使用。
-
-### No-API-Key demo / 无 Key 演示
-
-应用不要求登录或 API Key。启动后可直接新增记录，或在设置页导入 [`public/sample-data.csv`](public/sample-data.csv) 体验统计、预算、导出和本地规则；只有显式启用在线 AI 服务时才会发送已脱敏的请求。
-
-## 🛠 技术栈
-
-| 类别 | 技术 |
-|---|---|
-| 框架 | **React 19** · **Vite** · TypeScript |
-| 样式 | Tailwind CSS v4 · framer-motion |
-| 数据库 | Dexie (IndexedDB) |
-| 图表 | recharts |
-| PWA | vite-plugin-pwa |
-| 桌面端 | Tauri 2 |
-| 测试 | vitest |
-
-## 💾 数据层
-
-Dexie schema 演进至 **v13**，升级自动迁移：
-
-| 版本 | 内容 |
-|---|---|
-| v1–v5 | transactions / categories / budgets / settings / classificationCache / parseCache / billTemplates |
-| v6 | `aiSuggestions`（AI 工作台建议） |
-| v7 | `dedupStrategies` / `dedupRecords`（模糊去重） |
-| v8 | `backups`（自动/手动数据备份） |
-| v9 | `auditCache`（AI 审计结果缓存） |
-| v10 | `billTemplates` 增加 `importCount` 索引（修复设置页 orderBy 白屏） |
-| v11 | `chatMessages`（首页对话历史持久化） |
-| v12 | `learningRules`（AI 学习规则：商户→分类映射，本地识别进化） |
-| v13 | `llmUsage`（LLM 用量记录，成本可观测） |
-
-## Verification / 验证
-
-```bash
+git clone https://github.com/Justin-Ju-0413/moneynote.git
+cd moneynote
 npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+1. 打开终端显示的本机地址，进入 **设置 → 数据 → 导入账单**，选择刚克隆的仓库里的 [public/sample-data.csv](public/sample-data.csv)。
+2. 首次导入会出现「确认列映射」。预览里应有早餐支出 18.50 元、地铁支出 6.00 元、兼职收入 500.00 元。点击 **确认并导入**。空账本会显示 **新增 3 笔，跳过重复 0 笔**。
+3. 在「明细」核对这三笔 2026 年 7 月的记录。再导入一次同一文件，应显示 **新增 0 笔，跳过重复 3 笔**。要核对月度统计，切换到 2026 年 7 月，三笔样例合计支出 24.50 元、收入 500.00 元。
+
+<a name="-screenshots--演示"></a>
+<a name="-统计--预算"></a>
+
+![月度统计界面，顶部显示支出、收入和结余，下方按分类和日期展示支出](docs/screenshots/stats.png)
+
+*统计页的另一组演示数据（2026 年 8 月）。两笔支出共 85 元，分类图显示交通 50 元、餐饮 35 元。*
+
+<a name="-功能特性"></a>
+<a name="-对话记账"></a>
+<a name="-ai-工作台"></a>
+<a name="-模糊去重"></a>
+
+## 记账、导入与审核
+
+- **记一笔。** 在「记账」输入“打车 15 元”，检查确认卡上的金额和分类，确认后才写入。未启用在线 AI 时，应用用本地规则解析简单记账。启用后，对话还可以查询、修改或删除记录，修改和删除须确认。[对话实现](src/hooks/useChat.ts)
+- **核对重复流水。** 支持支付宝 CSV、微信支付和平安银行 XLSX。导入时，日期、金额和备注相同的记录会被自动跳过。对相似流水，可在「明细 → 查重审核」逐对选择「保留A删B」「保留B删A」或「忽略」。[导入逻辑](src/db/index.ts) · [查重审核](src/pages/HistoryPage.tsx)
+- **看账本。** 「统计」汇总收支和分类趋势，「预算」追踪预算使用情况。「AI」工作台可以做审计、分类、查重和月度摘要，无 Key 时使用本地规则。分类和合并建议由你选择应用或忽略。[工作台](src/pages/AIWorkspacePage.tsx)
+
+<a name="-数据安全--隐私"></a>
+<a name="-数据层"></a>
+<a name="limitations--限制"></a>
+<a name="-常见问题"></a>
+
+## 数据存在哪里，哪些内容会发给模型
+
+交易、预算和对话历史存放在当前浏览器或桌面容器的 IndexedDB，两者使用独立账本。「设置 → 数据」提供 CSV、JSON 导出和本地备份恢复。清除站点数据会影响本地账本和快照，请将需要保留的导出文件另存。[数据结构](src/db/schema.ts) · [安全说明](SECURITY.md)
+
+在线 AI 默认关闭。在「设置 → AI 智能」启用并配置服务商、端点、模型和 Key 后，使用相应功能会向所选服务商发送请求。API Key 用 AES-GCM 加密保存在本机，不同操作会发送不同内容。
+
+| 操作 | 服务商可收到的内容 |
+|---|---|
+| 在线聊天 | 最近最多 10 条对话消息、收支和分类汇总，以及最近最多 20 笔交易的日期、金额、分类、原始备注等字段。聊天会直接发送这些文本。[对话载荷](src/llm/chatPrompt.ts) |
+| 审计与批量分类 | 审计会发送选中范围内交易的编号、日期、时间、金额、收支类型、分类和备注。开启隐私模式时，审计备注和批量分类文本会按规则遮盖手机号、长号码、邮箱及带称谓的姓名。[任务实现](src/llm/service.ts) · [遮盖规则](src/llm/redact.ts) |
+| 未知账单格式的 AI 列识别 | 本地推断缺少日期或金额列、且在线 AI 可用时，服务商可收到表头、已有列角色和最多 5 行样例单元格。[识别流程](src/bill-analyzer/learningFlow.ts) · [请求内容](src/llm/mappingPrompt.ts) |
+
+<a name="-pwa"></a>
+<a name="-桌面应用taurimacos"></a>
+<a name="-技术栈"></a>
+<a name="verification--验证"></a>
+<a name="-贡献"></a>
+
+## 运行与开发
+
+网页版使用 React、TypeScript、Vite 和 Dexie，生产构建支持安装为 PWA。macOS 桌面版用 Tauri 2，配置 Rust 和 macOS 构建工具后，可运行 `npm run desktop:dev` 开发，`npm run desktop:build` 生成应用及磁盘映像。[项目脚本](package.json) · [桌面配置](src-tauri/tauri.conf.json)
+
+```bash
 npm run lint
 npm test
 npm run build
+npx playwright install chromium
 npm run test:e2e
 ```
 
-单元测试使用 `fake-indexeddb`；E2E 使用 mock LLM，不需要真实 API Key。CI 对 Pull Request 执行质量检查和关键路径 E2E。
+单测使用模拟 IndexedDB，浏览器测试模拟模型响应。贡献变更请通过 PR，并附上复现步骤或验证结果。[CI 工作流](.github/workflows/ci.yml) · [贡献约定](AGENTS.md)
 
-## Current status / 当前状态
+<a name="current-status--当前状态"></a>
+<a name="roadmap--路线图"></a>
+<a name="-changelog"></a>
+<a name="-license"></a>
 
-- 当前稳定 Release：`v1.5.0`。
-- 定位：local-first AI personal finance product，基础记账不依赖账号或 API Key。
-- 当前进行中：[全面焕新计划](docs/superpowers/plans/2026-09-15-renewal.md)——视觉与交互、体验功能、质量基建、深水区攻坚四个批次（详见 [docs/ROADMAP.md](docs/ROADMAP.md)）。
-- 不以无限增加功能作为路线图目标。
+## 版本与许可
 
-## Roadmap / 路线图
-
-详见 [docs/ROADMAP.md](docs/ROADMAP.md)。要点：
-
-1. **全面焕新计划**（进行中，[计划文档](docs/superpowers/plans/2026-09-15-renewal.md)）：现代亲和风视觉焕新 · 流式输出/明细规模化等体验升级 · 测试与基建加固 · C4 结构化输出与 C7 泛化导入攻坚。
-2. 短期收尾：账单导入兼容性与错误诊断、备份加固与异地化、AI 建议可解释性。
-3. 长期北极星：可选的端到端加密多设备同步（自托管，隐私不妥协）。
-
-## Limitations / 限制
-
-- 数据默认只在当前浏览器或桌面容器的 IndexedDB 中；跨设备迁移依赖导出/导入。
-- 清除站点数据、隐私模式或浏览器存储策略可能导致本地数据丢失，应定期导出备份。
-- 在线 AI 请求会发送到用户配置的第三方 provider；应用会脱敏，但 provider 的处理政策仍由其自身决定。
-- PWA 后台能力受浏览器和操作系统限制，不能替代银行或专业财务系统。
-
-安全边界与漏洞报告方式见 [SECURITY.md](SECURITY.md)。
-
-## ❓ 常见问题
-
-**Q：数据存在哪里？换电脑怎么办？**
-A：全部存在浏览器 IndexedDB。换电脑用「设置 → 导出备份」+「导入备份」即可迁移。
-
-**Q：支持哪些账单导入？**
-A：支付宝 CSV、微信支付 Excel、平安银行 Excel，含模板自适应学习与硬去重。
-
-**Q：没有 API Key 能用吗？**
-A：能。基础记账、统计、导入完全本地运行；AI 工作台会回退到本地启发式规则。
-
-## 📝 Changelog
-
-详见 [Releases](https://github.com/Justin-Ju-0413/moneynote/releases) 页面。
-
-## 🤝 贡献
-
-欢迎提 Issue 和 PR！有任何想法或 bug 都欢迎反馈。
-
-## 📄 License
-
-MIT © [Justin Ju](https://github.com/Justin-Ju-0413)
-
----
-
-<div align="center">
-
-如果觉得好用，点个 ⭐ Star 就是最大的支持~
-
-</div>
+本次核对的发布版本为 **v1.7.0**。最新版本见发布页，后续计划见路线图。[v1.7.0 发布](https://github.com/Justin-Ju-0413/moneynote/releases/tag/v1.7.0) · [最新发布](https://github.com/Justin-Ju-0413/moneynote/releases/latest) · [变更日志](CHANGELOG.md) · [路线图](docs/ROADMAP.md) · [MIT 许可证](LICENSE)
