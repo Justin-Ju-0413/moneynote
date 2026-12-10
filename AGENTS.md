@@ -19,7 +19,7 @@ npm run desktop:build   # Tauri 桌面端打包（.app + dmg，需 Rust 工具�
 npm run desktop:install # 把构建好的 MoneyNote.app 安装到 /Applications
 ```
 
-提交前必须保证 `npm run lint` + `npm test` + `npm run build` + `npm run test:e2e` 通过（CI `quality` + `e2e` 双 job：node 20 + npm ci + lint + test + build + Playwright chromium，mock LLM 无 secret）。
+提交前必须保证 `npm run lint` + `npm test` + `npm run build` + `npm run test:e2e` 通过（CI `quality` + `e2e` 双 job：node 24 + npm ci + lint + test + build + Playwright chromium，mock LLM 无 secret）。
 
 ## Git 工作流
 
@@ -37,7 +37,7 @@ npm run desktop:install # 把构建好的 MoneyNote.app 安装到 /Applications
 
 ## 目录要点
 
-- `src/db/` Dexie schema v12，升级自动迁移
+- `src/db/` Dexie schema v14，升级自动迁移
 - `src/nlp/` 本地解析管线（amountExtractor / dateParser / noteCleaner / categoryMatcher）
 - `src/bill-analyzer/` 模板自适应解析
 - `src/llm/` LLM 客户端（API Key AES-GCM 本地加密，请求脱敏）
