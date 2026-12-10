@@ -6,6 +6,8 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/toast-context'
 import { useLLMForm } from '@/hooks/useLLMForm'
 import { useBillImport } from '@/hooks/useBillImport'
+import { ImportReviewDialog } from '@/components/settings/ImportReviewDialog'
+import type { ImportDraft, ReviewLine } from '@/utils/importReview'
 import { ColumnMappingDialog } from '@/components/input/ColumnMappingDialog'
 import { CategoryManager } from '@/components/settings/CategoryManager'
 import { LearningRulesManager } from '@/components/settings/LearningRulesManager'
@@ -119,7 +121,10 @@ export function SettingsPage() {
   const parseCacheCount = useLiveQuery(() => db.parseCache.count()) ?? 0
   const templates = (useLiveQuery(() => getAllTemplates()) ?? []) as BillTemplate[]
 
-  const billImport = useBillImport({ llmConfig: llm.draftLLMConfig, fileInputRef })
+  const [review, setReview] = useState<{ draft: ImportDraft; finish: (lines: ReviewLine[] | null) => void } | null>(null)
+  const billImport = useBillImport({ llmConfig: llm.draftLLMConfig, fileInputRef,
+    review: draft => new Promise(finish => setReview({ draft, finish })),
+  })
 
   const handleExportCSV = async () => {
     if (transactionCount === 0) {
@@ -200,6 +205,7 @@ export function SettingsPage() {
         <input
           ref={fileInputRef}
           type="file"
+          aria-label="选择账单文件"
           accept=".csv,.xlsx"
           className="hidden"
           onChange={billImport.onFileSelected}
@@ -259,7 +265,7 @@ export function SettingsPage() {
               <div className="mt-3">
                 <SettingRow
                   title="导入账单"
-                  desc={billImport.isImporting ? (billImport.importProgress || '导入中...') : '支持支付宝 CSV、微信/平安银行 XLSX；旧 XLS 请先另存为 XLSX'}
+                  desc={billImport.isImporting ? (billImport.importProgress || '导入中...') : '支持 CSV 和 XLSX；确认后入账'}
                   disabled={billImport.isImporting}
                   onClick={billImport.openFilePicker}
                 />
@@ -313,6 +319,7 @@ export function SettingsPage() {
       </div>
 
       {/* 导入结果详情 */}
+      {review && <ImportReviewDialog draft={review.draft} onFinish={lines => { review.finish(lines); setReview(null) }} />}
       <ImportResultDialog
         result={billImport.importResult}
         onClose={billImport.clearResult}

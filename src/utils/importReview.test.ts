@@ -1,0 +1,24 @@
+import 'fake-indexeddb/auto'
+import { beforeEach, expect, it } from 'vitest'
+import { bulkImportTransactions, db } from '@/db'
+import { existingForRows, reviewLines, type ReviewRow } from './importReview'
+
+const base: ReviewRow = { date: '2026-07-01', amount: '18.50', type: 'expense', note: '早餐',
+  reason: '', original: '', location: '第 2 行' }
+beforeEach(async () => { await db.transactions.clear() })
+
+it('preserves refunds, flags similar transactions and rechecks concurrent commits', async () => {
+  const draft = [base, { ...base }, { ...base, type: 'income' }, { ...base, note: '午餐' }]
+  const lines = reviewLines(draft, [])
+  expect(lines.map(line => line.status)).toEqual(['新增', '重复跳过', '新增', '待核对'])
+  const transactions = lines.flatMap(line => line.transaction || [])
+  const results = await Promise.all([bulkImportTransactions(transactions), bulkImportTransactions(transactions)])
+  expect(results.map(r => r.imported).sort()).toEqual([0, 2])
+  expect(await db.transactions.count()).toBe(2)
+  expect(reviewLines(draft, await existingForRows(draft)).map(l => l.status)).toEqual(['重复跳过', '重复跳过', '重复跳过', '待核对'])
+})
+it('rejects impossible dates and invalid amounts even after explicit confirmation', () => {
+  for (const patch of [{ date: '2026-02-31' }, { type: '' }, { amount: '2x' }]) {
+    expect(reviewLines([{ ...base, ...patch, decision: 'keep' }], [])[0].status).toBe('待核对')
+  }
+})

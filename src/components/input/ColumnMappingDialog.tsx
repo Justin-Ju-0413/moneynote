@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react'
 import { Dialog } from '@/components/ui/Dialog'
+import { contextToTemplate, remapColumns } from '@/bill-analyzer/learningFlow'
+import { previewParse } from '@/bill-analyzer/universalParser'
 import { Button } from '@/components/ui/Button'
 import type { ColumnRole, ColumnMapping } from '@/db/types'
 import type { LearningContext } from '@/bill-analyzer/learningFlow'
@@ -55,10 +57,14 @@ export function ColumnMappingDialog({
 
   if (!context) return null
 
-  const { headers, columnMappings, preview, warnings } = context
+  const { headers } = context
+  const updatedMappings = remapColumns(context, roles)
+  const template = contextToTemplate({ ...context, columnMappings: updatedMappings }, name)
+  const { rows: preview, warnings } = previewParse(context.grid, template.headerRowIndex, template)
+
 
   const handleRoleChange = (colIndex: number, role: ColumnRole) => {
-    const newRoles = [...roles]
+    const newRoles = roles.map(old => old === role && ['date', 'amount', 'direction'].includes(role) ? 'skip' as const : old)
     newRoles[colIndex] = role
     setRoles(newRoles)
   }
@@ -66,11 +72,6 @@ export function ColumnMappingDialog({
   const handleConfirm = () => {
     if (!name.trim()) return
 
-    // 根据用户修改的角色更新 columnMappings
-    const updatedMappings = columnMappings.map((m, i) => ({
-      ...m,
-      role: roles[i] || 'skip' as ColumnRole,
-    }))
 
     onConfirm(name.trim(), updatedMappings)
   }
@@ -175,7 +176,7 @@ export function ColumnMappingDialog({
         <div className="flex gap-2 pt-1">
           <Button onClick={onCancel} variant="secondary" className="flex-1">取消</Button>
           <Button onClick={handleConfirm} className="flex-1" disabled={!isValid}>
-            确认并导入
+            下一步：核对账单
           </Button>
         </div>
       </div>

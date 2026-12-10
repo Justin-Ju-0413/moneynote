@@ -1,3 +1,4 @@
+import type { ImportDraft, ReviewLine, ReviewRow } from '@/utils/importReview'
 import { useState, useRef, type RefObject } from 'react'
 import { bulkImportTransactions } from '@/db'
 import { useToast } from '@/components/ui/toast-context'
@@ -13,6 +14,7 @@ import type { ImportResultDetail } from '@/components/settings/ImportResultDialo
 interface UseBillImportOptions {
   /** 导入时注入解析/分类的 LLM 草稿配置（表单未保存也可用）；undefined 表示纯本地解析 */
   llmConfig: LLMConfig | undefined
+  review: (draft: ImportDraft) => Promise<ReviewLine[] | null>
   /** 隐藏文件选择器的 ref：由调用方创建并直接挂到 <input>，ref 不经返回对象传播（react-hooks/refs） */
   fileInputRef: RefObject<HTMLInputElement | null>
 }
@@ -21,7 +23,7 @@ interface UseBillImportOptions {
  * 账单导入流程：文件选择 → 解析（含模板学习桥接）→ 分类 → 批量写入 → 结果详情。
  * 学习桥接：解析器请求学习时挂起 Promise，用户在 ColumnMappingDialog 确认后 resolve。
  */
-export function useBillImport({ llmConfig, fileInputRef }: UseBillImportOptions) {
+export function useBillImport({ review, fileInputRef }: UseBillImportOptions) {
   const { showToast } = useToast()
   const learning = useBillTemplateLearning()
   const [isImporting, setIsImporting] = useState(false)
@@ -35,7 +37,7 @@ export function useBillImport({ llmConfig, fileInputRef }: UseBillImportOptions)
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (!file) return
+    if (!file || isImporting) return
     e.target.value = ''
 
     setIsImporting(true)
@@ -43,7 +45,6 @@ export function useBillImport({ llmConfig, fileInputRef }: UseBillImportOptions)
     try {
       // 1. 解析文件（含模板匹配 + 学习流程）
       const parseResult: ParseResult = await parseBillFile(file, {
-        llmConfig,
         onLearnRequest: async (ctx) => {
           learning.startLearning(file, ctx)
           return new Promise<BillTemplate | null>((resolve) => {
@@ -52,7 +53,7 @@ export function useBillImport({ llmConfig, fileInputRef }: UseBillImportOptions)
         },
       })
 
-      if (parseResult.rows.length === 0) {
+      if (parseResult.rows.length === 0 && !parseResult.issues?.length) {
         showToast('文件中没有可导入的记录', 'info')
         setIsImporting(false)
         setImportProgress('')
@@ -69,8 +70,7 @@ export function useBillImport({ llmConfig, fileInputRef }: UseBillImportOptions)
       // 2. 分类映射
       setImportProgress(`本地分类中 (0/${parseResult.rows.length})`)
       const classifyResult = await classifyBillRows(parseResult.rows, {
-        llmEnabled: !!llmConfig,
-        llmConfig,
+        llmEnabled: false,
         template: matchedTemplate,
         onProgress: (p) => {
           const label = p.phase === 'llm_batch' ? 'AI 批量分类中' : '本地分类中'
@@ -78,7 +78,7 @@ export function useBillImport({ llmConfig, fileInputRef }: UseBillImportOptions)
         },
       })
 
-      if (classifyResult.transactions.length === 0) {
+      if (classifyResult.transactions.length === 0 && !parseResult.issues?.length && !classifyResult.issues?.length) {
         showToast('所有记录均被过滤，无可导入数据', 'info')
         setIsImporting(false)
         setImportProgress('')
@@ -86,32 +86,47 @@ export function useBillImport({ llmConfig, fileInputRef }: UseBillImportOptions)
       }
 
       // 3. 批量导入（去重）
+      const rows: ReviewRow[] = classifyResult.transactions.map((tx, index) => ({
+        transaction: tx, date: tx.date, type: tx.type, amount: String(tx.amount), note: tx.note || '',
+        location: classifyResult.locations?.[index] || `第 ${index + 1} 行`, original: tx.rawInput || '', reason: '',
+      }))
+      rows.push(...parseResult.issues || [], ...classifyResult.issues || [])
+      setImportProgress('等待核对')
+      const lines = await review({ rows })
+      if (!lines) return
+      const selected = lines.filter(line => line.status === '新增' && line.transaction)
+      const receipt = lines.map(line => ({ location: line.row.location, status: String(line.status) }))
+      const selectedReceipt = receipt.filter(line => line.status === '新增')
       setImportProgress('写入数据库...')
-      const result = await bulkImportTransactions(classifyResult.transactions)
+      const result = await bulkImportTransactions(selected.map(line => line.transaction!), (i, status) => {
+        selectedReceipt[i].status = status
+      })
 
       // 4. 结果反馈
-      const sourceName = SOURCE_LABELS[parseResult.source] || parseResult.source
+      const sourceName = SOURCE_LABELS[parseResult.source] || matchedTemplate?.name || parseResult.source
       showToast(`${sourceName} 导入完成，新增 ${result.imported} 笔`, 'success')
 
       setImportResult({
         sourceName,
         imported: result.imported,
-        skipped: result.skipped,
-        filtered: classifyResult.skippedCount,
-        classifyResult,
+        skipped: result.skipped + lines.filter(line => line.status === '重复跳过').length,
+        receipt,
+        filtered: lines.filter(line => line.status === '规则过滤').length,
+        classifyResult: { ...classifyResult, transactions: selected.flatMap((line, i) => selectedReceipt[i].status === '新增' ? [line.transaction!] : []) },
       })
     } catch (err) {
       const msg = err instanceof Error ? err.message : '导入失败'
-      showToast(msg, 'error')
+      if (!(err instanceof DOMException && err.name === 'AbortError')) showToast(msg, 'error')
+    } finally {
+      setIsImporting(false)
+      setImportProgress('')
     }
-    setIsImporting(false)
-    setImportProgress('')
   }
 
   // 学习回调：用户在 ColumnMappingDialog 中确认
   const handleLearningConfirm = async (name: string, mappings: ColumnMapping[]) => {
     const template = await learning.confirm(name, mappings)
-    if (template && resolveCallbackRef.current) {
+    if (resolveCallbackRef.current) {
       resolveCallbackRef.current(template)
       resolveCallbackRef.current = null
     }

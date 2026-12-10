@@ -1,0 +1,56 @@
+import dayjs from 'dayjs'
+import { db } from '@/db'
+import type { ImportTransaction } from './billClassifier'
+import type { RowIssue } from './import'
+
+export interface ReviewRow extends RowIssue {
+  transaction?: ImportTransaction
+  decision?: 'keep' | 'skip'
+}
+export interface ImportDraft {
+  rows: ReviewRow[]
+}
+export interface ReviewLine {
+  row: ReviewRow
+  status: '新增' | '重复跳过' | '规则过滤' | '用户跳过' | '待核对'
+  transaction?: ImportTransaction
+  comparison?: ImportTransaction
+}
+
+export function asTransaction(row: ReviewRow): ImportTransaction | undefined {
+  const amount = Number(row.amount)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date) || dayjs(row.date).format('YYYY-MM-DD') !== row.date
+    || !Number.isFinite(amount) || amount <= 0 || !['income', 'expense'].includes(row.type)) return
+  return { ...row.transaction, amount, date: row.date, type: row.type as 'expense' | 'income',
+    note: row.note, category: row.transaction?.category || 'other' }
+}
+export async function existingForRows(rows: ReviewRow[]) {
+  const dates = [...new Set(rows.map(row => row.date).filter(Boolean))]
+  return db.transactions.where('date').anyOf(dates).toArray()
+}
+export function reviewLines(rows: ReviewRow[], existing: ImportTransaction[]): ReviewLine[] {
+  const byAmount = new Map<string, ImportTransaction[]>()
+  const key = (t: ImportTransaction) => JSON.stringify([t.date, t.amount, t.type])
+  function remember(t: ImportTransaction) {
+    const k = key(t)
+    const bucket = byAmount.get(k)
+    if (bucket) bucket.push(t)
+    else byAmount.set(k, [t])
+  }
+  existing.forEach(remember)
+  return rows.map(row => {
+    if (row.filtered) return { row, status: '规则过滤' }
+    if (row.decision === 'skip') return { row, status: '用户跳过' }
+    const transaction = asTransaction(row)
+    if (!transaction) return { row, status: '待核对' }
+    const matches = byAmount.get(key(transaction)) || []
+    const exact = matches.find(other => (other.note || '') === (transaction.note || ''))
+    if (exact) return { row, status: '重复跳过', comparison: exact }
+    if ((matches.length || row.reason) && row.decision !== 'keep') {
+      return { row, status: '待核对', comparison: matches[0] }
+    }
+    remember(transaction)
+    return { row, status: '新增', transaction }
+  })
+}
+

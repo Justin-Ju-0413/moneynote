@@ -8,7 +8,8 @@ test.describe('账单导入', () => {
     // exact:设置页新增副标题「导入账单文件…」含同段子串,非精确匹配会命中 2 个元素触发 strict mode 冲突
     await page.getByText('导入账单', { exact: true }).waitFor()
 
-    await page.locator('input[type="file"][accept=".csv,.xlsx"]').setInputFiles('e2e/fixtures/bills/alipay.csv')
+    await page.getByLabel('选择账单文件').setInputFiles('e2e/fixtures/bills/alipay.csv')
+    await page.getByRole('button', { name: '确认入账' }).click()
     await page.getByText(/导入完成，新增 2 笔/).waitFor({ timeout: 15_000 })
 
     await page.goto('/history')

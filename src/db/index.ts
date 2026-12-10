@@ -30,20 +30,23 @@ db.on('ready', async () => {
 
 // 批量导入交易（去重）
 export async function bulkImportTransactions(
-  transactions: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>[]
+  transactions: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>[],
+  onRow?: (index: number, disposition: '新增' | '重复跳过') => void,
 ): Promise<{ imported: number; skipped: number }> {
   const now = Date.now()
   let imported = 0
   let skipped = 0
 
   await db.transaction('rw', db.transactions, async () => {
-    for (const t of transactions) {
-      const existing = await db.transactions
+    for (const [index, t] of transactions.entries()) {
+      const candidates = t.note ? db.transactions
         .where('[date+amount+note]')
         .equals([t.date, t.amount, t.note || ''])
-        .first()
+        : db.transactions.where('date').equals(t.date).filter(other => other.amount === t.amount && !other.note)
+      const existing = await candidates.filter(other => other.type === t.type).first()
 
       if (existing) {
+        onRow?.(index, '重复跳过')
         skipped++
         continue
       }
@@ -53,6 +56,7 @@ export async function bulkImportTransactions(
         createdAt: now,
         updatedAt: now,
       })
+      onRow?.(index, '新增')
       imported++
     }
   })

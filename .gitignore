@@ -40,3 +40,6 @@ test-results
 /*\ 2.*
 docs/**/*\ 2.*
 
+
+/public/recognition/
+/coverage/
