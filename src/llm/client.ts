@@ -12,7 +12,7 @@ export interface LLMStreamOptions {
 }
 
 export interface LLMChatOptions {
-  messages: { role: string; content: string }[]
+  messages: { role: string; content: string | ({ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } })[] }[]
   maxTokens?: number
   temperature?: number
   timeout?: number

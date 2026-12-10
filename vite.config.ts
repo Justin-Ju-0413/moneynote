@@ -10,6 +10,14 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'prompt',
+      workbox: {
+        globIgnores: ['**/recognition/**'],
+        runtimeCaching: [{
+          urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.includes('/recognition/'),
+          handler: 'CacheFirst',
+          options: { cacheName: 'moneynote-recognition-pdf6.5.438-ocr7-v1' },
+        }],
+      },
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icon-192x192.png', 'icon-512x512.png'],
       manifest: {
         name: 'MoneyNote - 智能记账',

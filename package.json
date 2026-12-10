@@ -1,7 +1,7 @@
 {
   "name": "moneynote",
   "private": true,
-  "version": "1.9.0",
+  "version": "1.10.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,20 +15,26 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "desktop:install": "node scripts/install-desktop.mjs",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "prebuild": "node scripts/prepare-recognition.mjs",
+    "predev": "node scripts/prepare-recognition.mjs"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.14.32",
+    "@tesseract.js-data/chi_sim": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "dayjs": "^1.11.23",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",
     "framer-motion": "^14.9.0",
     "lucide-react": "^1.87.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
     "read-excel-file": "^9.3.20",
-    "recharts": "^3.11.3"
+    "recharts": "^3.11.3",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

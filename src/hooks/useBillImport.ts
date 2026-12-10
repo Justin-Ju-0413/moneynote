@@ -44,7 +44,10 @@ export function useBillImport({ review, fileInputRef }: UseBillImportOptions) {
     setImportProgress('解析文件...')
     try {
       // 1. 解析文件（含模板匹配 + 学习流程）
-      const parseResult: ParseResult = await parseBillFile(file, {
+      const documentFile = /\.(pdf|png|jpe?g)$/i.test(file.name)
+      const documentDraft = documentFile
+        ? await (await import('@/utils/documentImport')).readDocument(file, setImportProgress) : undefined
+      const parseResult: ParseResult = documentDraft ? { source: file.name, rows: [], totalRows: 0 } : await parseBillFile(file, {
         onLearnRequest: async (ctx) => {
           learning.startLearning(file, ctx)
           return new Promise<BillTemplate | null>((resolve) => {
@@ -53,7 +56,7 @@ export function useBillImport({ review, fileInputRef }: UseBillImportOptions) {
         },
       })
 
-      if (parseResult.rows.length === 0 && !parseResult.issues?.length) {
+      if (parseResult.rows.length === 0 && !parseResult.issues?.length && !documentDraft) {
         showToast('文件中没有可导入的记录', 'info')
         setIsImporting(false)
         setImportProgress('')
@@ -78,7 +81,7 @@ export function useBillImport({ review, fileInputRef }: UseBillImportOptions) {
         },
       })
 
-      if (classifyResult.transactions.length === 0 && !parseResult.issues?.length && !classifyResult.issues?.length) {
+      if (classifyResult.transactions.length === 0 && !parseResult.issues?.length && !classifyResult.issues?.length && !documentDraft) {
         showToast('所有记录均被过滤，无可导入数据', 'info')
         setIsImporting(false)
         setImportProgress('')
@@ -92,7 +95,7 @@ export function useBillImport({ review, fileInputRef }: UseBillImportOptions) {
       }))
       rows.push(...parseResult.issues || [], ...classifyResult.issues || [])
       setImportProgress('等待核对')
-      const lines = await review({ rows })
+      const lines = await review(documentDraft || { rows })
       if (!lines) return
       const selected = lines.filter(line => line.status === '新增' && line.transaction)
       const receipt = lines.map(line => ({ location: line.row.location, status: String(line.status) }))

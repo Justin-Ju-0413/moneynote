@@ -39,7 +39,7 @@ Online AI is off by default. Once you enable it and configure a provider, endpoi
 |---|---|
 | Online chat | Up to 10 recent chat messages, spending and category totals, and up to 20 recent transactions with fields including dates, amounts, categories and original notes. Chat sends these texts directly. [Chat payload](src/llm/chatPrompt.ts) |
 | Audits and batch categorization | An audit sends transaction IDs, dates, times, amounts, income/expense types, categories and notes for the selected scope. With privacy mode on, matching phone numbers, long numeric identifiers, email addresses and names with titles are masked in audit notes and batch categorization text. [Task implementation](src/llm/service.ts) · [Masking rules](src/llm/redact.ts) |
-| Bill import | Spreadsheets are mapped and classified locally. |
+| Bill import | Spreadsheets are mapped and classified locally. PNG, JPEG and PDF files use on-device recognition. Only the selected page images are sent when you explicitly confirm the displayed model endpoint. |
 
 ## Run and develop
 

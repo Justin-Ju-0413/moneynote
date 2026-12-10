@@ -7,8 +7,13 @@ export interface ReviewRow extends RowIssue {
   transaction?: ImportTransaction
   decision?: 'keep' | 'skip'
 }
+export interface DocumentPage {
+  number: number
+  image: string
+}
 export interface ImportDraft {
   rows: ReviewRow[]
+  pages?: DocumentPage[]
 }
 export interface ReviewLine {
   row: ReviewRow

@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, expect, it } from 'vitest'
 import { bulkImportTransactions, db } from '@/db'
 import { existingForRows, reviewLines, type ReviewRow } from './importReview'
+import { pageRows } from './documentImport'
 
 const base: ReviewRow = { date: '2026-07-01', amount: '18.50', type: 'expense', note: '早餐',
   reason: '', original: '', location: '第 2 行' }
@@ -21,4 +22,10 @@ it('rejects impossible dates and invalid amounts even after explicit confirmatio
   for (const patch of [{ date: '2026-02-31' }, { type: '' }, { amount: '2x' }]) {
     expect(reviewLines([{ ...base, ...patch, decision: 'keep' }], [])[0].status).toBe('待核对')
   }
+})
+it('keeps text statement entries and blank pages traceable', () => {
+  const rows = pageRows('2026/7/1 paid -18.50\n2026/7/2 received +500.00', 2)
+  expect(rows.map(r => [r.date, r.amount, r.type])).toEqual([
+    ['2026-07-01', '18.50', 'expense'], ['2026-07-02', '500.00', 'income']])
+  expect(pageRows('', 3)[0]).toMatchObject({ location: '第 3 页 · 1', reason: 'empty' })
 })

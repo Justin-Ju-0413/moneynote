@@ -206,7 +206,7 @@ export function SettingsPage() {
           ref={fileInputRef}
           type="file"
           aria-label="选择账单文件"
-          accept=".csv,.xlsx"
+          accept=".csv,.xlsx,.pdf,.png,.jpg,.jpeg"
           className="hidden"
           onChange={billImport.onFileSelected}
         />
@@ -265,7 +265,7 @@ export function SettingsPage() {
               <div className="mt-3">
                 <SettingRow
                   title="导入账单"
-                  desc={billImport.isImporting ? (billImport.importProgress || '导入中...') : '支持 CSV 和 XLSX；确认后入账'}
+                  desc={billImport.isImporting ? (billImport.importProgress || '导入中...') : '支持 CSV、XLSX、支付截图和 PDF；确认后入账'}
                   disabled={billImport.isImporting}
                   onClick={billImport.openFilePicker}
                 />
@@ -319,7 +319,7 @@ export function SettingsPage() {
       </div>
 
       {/* 导入结果详情 */}
-      {review && <ImportReviewDialog draft={review.draft} onFinish={lines => { review.finish(lines); setReview(null) }} />}
+      {review && <ImportReviewDialog draft={review.draft} config={llm.draftLLMConfig} onFinish={lines => { review.finish(lines); setReview(null) }} />}
       <ImportResultDialog
         result={billImport.importResult}
         onClose={billImport.clearResult}

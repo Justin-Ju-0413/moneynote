@@ -61,7 +61,7 @@ MoneyNote 是**本地优先、隐私不妥协的 AI 记账 PWA**。四条进化�
 - [ ] **C4 P1-8 结构化输出** —— batch/audit 已用 `json_object`,升级 `json_schema`(DeepSeek/OpenAI 均支持)消灭 `prompt.ts` 三层 fallback 解析损耗
 - [x] **C5 P1-9 加密审计** —— 明确威胁模型:现 passphrase 硬编码 + 盐存 localStorage,防明文泄露够用、防本机读取不足。规划用户密码派生迁移(`decryptApiKey` 兼容分支可复用,渐进重加密)
 - [x] **C6 分类规则收敛**(原 P2 项，本批：删 ALIPAY_CATEGORY_MAP 重复 + 修复死代码分支；filterRules UI 记档后续批) —— 合并 `categoryMatcher` 与 `sourceCategoryMap` 两套规则;`filterRules` 暴露到 UI
-- [ ] **C7 泛化账单来源 + OCR 导入**(原 P2 项) —— `BillSource` 改 string + 内置模板数据驱动;`parseFileToGrid` 加 PDF/截图 OCR 分支,一次解决「导入来源硬编码」结构债
+- [x] **C7 泛化账单来源 + OCR 导入**(原 P2 项) —— `BillSource` 改 string + 内置模板数据驱动;`parseFileToGrid` 加 PDF/截图 OCR 分支,一次解决「导入来源硬编码」结构债
 
 ## D 层 · 北极星(长期,P3,愿景 v1.0)
 
@@ -84,6 +84,10 @@ MoneyNote 是**本地优先、隐私不妥协的 AI 记账 PWA**。四条进化�
 - [ ] **虚拟滚动** —— 明细页大数据量滚动体验(纳入 R2)
 
 ---
+
+## 本季度候选版本
+
+v1.8.0 整合质量与备份恢复；v1.9.0 交付表格核对；v1.10.0 增加本地图片与 PDF 识别和选页 AI。正式发布以 GitHub Releases 为准。
 
 ## R 层 · 全面焕新计划(2026-09-15 启动,详见 `docs/superpowers/plans/2026-09-15-renewal.md`)
 
