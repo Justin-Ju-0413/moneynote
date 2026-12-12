@@ -2,6 +2,8 @@ import Dexie from 'dexie'
 import type { AppDBSchema } from './types'
 
 export class AppDB extends Dexie {
+  importDrafts!: AppDBSchema['importDrafts']
+  importBatches!: AppDBSchema['importBatches']
   transactions!: AppDBSchema['transactions']
   categories!: AppDBSchema['categories']
   budgets!: AppDBSchema['budgets']
@@ -97,8 +99,14 @@ export class AppDB extends Dexie {
       transactions: '++id, date, category, type, note, [type+date], [date+amount+note]',
     })
 
+    // v15: older transactions have no batch owner and can never be undone by a batch.
+    this.version(15).stores({
+      importDrafts: 'id, &fileHash, updatedAt',
+      importBatches: 'id, createdAt',
+    })
+
     // ── 迁移框架说明 ──
-    // 当前 14 个版本均为加表/加索引(纯 schema 变更,Dexie 自动处理,无需 upgrade)。
+    // 当前 15 个版本均为加表/加索引(纯 schema 变更,Dexie 自动处理,无需 upgrade)。
     // 未来若需字段重命名/类型变更/数据回填,新增 version 并链式 .upgrade():
     //   this.version(13).stores({ transactions: '++,date,category,type,[type+date],newField' })
     //     .upgrade(async (tx) => {

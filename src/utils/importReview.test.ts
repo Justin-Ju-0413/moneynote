@@ -19,7 +19,7 @@ it('preserves refunds, flags similar transactions and rechecks concurrent commit
   expect(reviewLines(draft, await existingForRows(draft)).map(l => l.status)).toEqual(['重复跳过', '重复跳过', '重复跳过', '待核对'])
 })
 it('rejects impossible dates and invalid amounts even after explicit confirmation', () => {
-  for (const patch of [{ date: '2026-02-31' }, { type: '' }, { amount: '2x' }]) {
+  for (const patch of [{ date: '2026-02-31' }, { type: '' }, { amount: '2x' }, { amount: '0.009' }, { amount: '1e99' }]) {
     expect(reviewLines([{ ...base, ...patch, decision: 'keep' }], [])[0].status).toBe('待核对')
   }
 })

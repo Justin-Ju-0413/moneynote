@@ -1,8 +1,10 @@
 import type { EntityTable } from 'dexie'
+import type { ReviewRow, ReviewLine } from '@/utils/importReview'
 import type { LLMParseResult, AiSuggestion } from '@/llm/types'
 
 export interface Transaction {
   id?: number
+  importBatchId?: string
   amount: number
   category: string
   date: string // "YYYY-MM-DD"
@@ -217,7 +219,43 @@ export interface LlmUsage {
   createdAt: number
 }
 
+// Only editable fields and source coordinates survive a reload. Images stay in memory.
+export interface SavedDraft {
+  id: string
+  fileHash: string
+  sourceName: string
+  updatedAt: number
+  revision: number
+  pageCount: number
+  rows: ReviewRow[]
+}
+
+export interface ReceiptLine {
+  location: string
+  status: Exclude<ReviewLine['status'], '待核对'>
+  transactionId?: number
+  digest?: string
+  category?: string
+  undone?: boolean
+}
+
+export interface ImportBatch {
+  id: string
+  sourceName: string
+  createdAt: number
+  imported: number
+  skipped: number
+  filtered: number
+  userSkipped: number
+  incomeCents: number
+  expenseCents: number
+  receipt: ReceiptLine[]
+  undo?: { at: number; removed: number; changed: number; missing: number }
+}
+
 export interface AppDBSchema {
+  importDrafts: EntityTable<SavedDraft, 'id'>
+  importBatches: EntityTable<ImportBatch, 'id'>
   transactions: EntityTable<Transaction, 'id'>
   categories: EntityTable<Category, 'id'>
   budgets: EntityTable<Budget, 'id'>

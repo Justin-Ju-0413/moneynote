@@ -38,10 +38,14 @@ npm run dev -- --host 127.0.0.1
 
 ## 记账、导入与审核
 
-在设置的数据页选择 CSV、XLSX、PNG、JPEG 或 PDF。首次本地 OCR 需要加载中英文识别资源。打开原页可重试或补录；处理待核对行后，确认入账并展开逐行回执。
+在「设置 → 数据」选择 CSV、XLSX、PNG、JPEG 或 PDF。请使用 HTTPS 或 localhost，浏览器需要 Web Crypto 来核对文件和交易内容。首次本地 OCR 需要加载中英文识别资源。
+
+- **分次核对。** 默认只显示待核对项，可筛选异常、修正分类或展开全部流水。看到「已保存至本机」后可关闭页面，也可点「稍后继续」。从「导入草稿」或重新选择同一文件继续。丢弃草稿需要再次确认。
+- **查看原页。** 草稿保留核对字段、备注和处理决定，原文件、页面图像、完整 OCR 原文及在线识别授权不写入草稿。查看图片或 PDF 原页时需要重新选择内容相同的文件。在线识别每次都需要选页并确认。
+- **检查或撤销导入。** 在「导入历史 → 查看回执」按处理结果筛选，并点交易编号查看详情。「撤销这批导入」先预览笔数和收支变化，确认后只移除本批新增且未改动的交易，保留之后的修改，已删除的交易不会恢复。v1.11 之前的交易没有批次回执。
 
 - **记一笔。** 在「记账」输入“打车 15 元”，检查确认卡上的金额和分类，确认后才写入。未启用在线 AI 时，应用用本地规则解析简单记账。启用后，对话还可以查询、修改或删除记录，修改和删除须确认。[对话实现](src/hooks/useChat.ts)
-- **核对重复流水。** 支持支付宝 CSV、微信支付和平安银行 XLSX。导入时，日期、金额、收支方向和备注相同的记录会被自动跳过。对相似流水，可在「明细 → 查重审核」逐对选择「保留A删B」「保留B删A」或「忽略」。[导入逻辑](src/db/index.ts) · [查重审核](src/pages/HistoryPage.tsx)
+- **核对重复流水。** 支持支付宝 CSV、微信支付和平安银行 XLSX。导入时，日期、金额、收支方向和备注相同的记录会被自动跳过。对相似流水，可在「明细 → 查重审核」逐对选择「保留A删B」「保留B删A」或「忽略」。[导入逻辑](src/db/repos/imports.ts) · [查重审核](src/pages/HistoryPage.tsx)
 - **看账本。** 「统计」汇总收支和分类趋势，「预算」追踪预算使用情况。「AI」工作台可以做审计、分类、查重和月度摘要，无 Key 时使用本地规则。分类和合并建议由你选择应用或忽略。[工作台](src/pages/AIWorkspacePage.tsx)
 
 <a name="-数据安全--隐私"></a>
@@ -51,7 +55,7 @@ npm run dev -- --host 127.0.0.1
 
 ## 数据存在哪里，哪些内容会发给模型
 
-交易、预算和对话历史存放在当前浏览器或桌面容器的 IndexedDB，两者使用独立账本。「设置 → 数据」提供 CSV、JSON 导出和本地备份恢复。清除站点数据会影响本地账本和快照，请将需要保留的导出文件另存。[数据结构](src/db/schema.ts) · [安全说明](SECURITY.md)
+交易、预算和对话历史存放在当前浏览器或桌面容器的 IndexedDB，两者使用独立账本。**导出 CSV 或 JSON 只提供交易明细。** 如需恢复账本，请在「设置 → 数据 → 数据备份」创建并导出快照。快照包含已入账的批次回执，未完成的草稿只保存在当前设备。恢复旧快照后请重新核对草稿。清除站点数据会影响本机账本、草稿和快照，请将备份文件另存。[数据结构](src/db/schema.ts) · [安全说明](SECURITY.md)
 
 在线 AI 默认关闭。在「设置 → AI 智能」启用并配置服务商、端点、模型和 Key 后，使用相应功能会向所选服务商发送请求。API Key 用 AES-GCM 加密保存在本机，不同操作会发送不同内容。
 
@@ -74,6 +78,7 @@ npm run dev -- --host 127.0.0.1
 ```bash
 npm run lint
 npm test
+npm run test:coverage
 npm run build
 npx playwright install chromium
 npm run test:e2e
@@ -88,4 +93,4 @@ npm run test:e2e
 
 ## 版本与许可
 
-本次核对的发布版本为 **v1.7.0**。最新版本见发布页，后续计划见路线图。[v1.7.0 发布](https://github.com/Justin-Ju-0413/moneynote/releases/tag/v1.7.0) · [最新发布](https://github.com/Justin-Ju-0413/moneynote/releases/latest) · [变更日志](CHANGELOG.md) · [路线图](docs/ROADMAP.md) · [MIT 许可证](LICENSE)
+当前开发版本为 **v1.11.0 候选**，已发布版本请查看 GitHub Releases。[v1.7.0 发布](https://github.com/Justin-Ju-0413/moneynote/releases/tag/v1.7.0) · [最新发布](https://github.com/Justin-Ju-0413/moneynote/releases/latest) · [变更日志](CHANGELOG.md) · [路线图](docs/ROADMAP.md) · [MIT 许可证](LICENSE)

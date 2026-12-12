@@ -1,13 +1,13 @@
 // 数据备份：自动/手动快照，防止 IndexedDB 意外丢失
 // 自动备份通过对核心表挂 Dexie 钩子 + 防抖实现
 import { db } from '@/db'
-import type { BackupRecord } from '@/db/types'
+import type { BackupRecord, ImportBatch } from '@/db/types'
 
 // 参与备份的表（缓存类 classificationCache/parseCache 可再生，不计入）
 const BACKUP_TABLES = [
   'transactions', 'budgets', 'settings', 'categories',
   'billTemplates', 'aiSuggestions', 'dedupStrategies', 'dedupRecords',
-  'learningRules',
+  'learningRules', 'importBatches',
 ] as const
 
 const MAX_AUTO_BACKUPS = 10
@@ -80,6 +80,35 @@ export async function restoreBackup(id: number): Promise<void> {
   await restoreBackupPayload(rec.payload)
 }
 
+function validBatch(batch: ImportBatch) {
+  const count = (value: number) => Number.isSafeInteger(value) && value >= 0
+  if (!batch.id || typeof batch.id !== 'string' || !count(batch.createdAt) || typeof batch.sourceName !== 'string' ||
+    !Array.isArray(batch.receipt) ||
+    ![batch.incomeCents, batch.expenseCents, batch.imported, batch.skipped, batch.filtered, batch.userSkipped].every(count)) return false
+  const ids = new Set<number>()
+  let removed = 0
+  const totals = { '新增': 0, '用户跳过': 0, '规则过滤': 0, '重复跳过': 0 }
+  for (const row of batch.receipt) {
+    if (!row || typeof row.location !== 'string' || typeof row.status !== 'string' || !Object.hasOwn(totals, row.status)) return false
+    totals[row.status]++
+    if (row.status !== '新增') {
+      if (row.transactionId !== undefined || row.digest !== undefined || row.undone || row.category !== undefined) return false
+      continue
+    }
+    if (!row.transactionId || !count(row.transactionId) || ids.has(row.transactionId) ||
+      typeof row.category !== 'string' || typeof row.digest !== 'string' || !/^[0-9a-f]{64}$/.test(row.digest)) return false
+    ids.add(row.transactionId)
+    if (row.undone) removed++
+  }
+  if (batch.undo) {
+    const { at, changed, missing } = batch.undo
+    if (![at, changed, missing].every(count) || !removed || batch.undo.removed !== removed ||
+      changed + missing + removed !== batch.imported) return false
+  } else if (removed) return false
+  return totals['新增'] === batch.imported && totals['用户跳过'] === batch.userSkipped &&
+    totals['规则过滤'] === batch.filtered && totals['重复跳过'] === batch.skipped
+}
+
 export function parseBackupFile(text: string): BackupPayload {
   const data = JSON.parse(text)
   if (data?.version !== 1 || !Number.isFinite(data.createdAt) || !Array.isArray(data.tables?.transactions)) {
@@ -97,6 +126,9 @@ export function parseBackupFile(text: string): BackupPayload {
       throw new Error('备份中有无效交易')
     }
   }
+  for (const batch of data.tables.importBatches ?? []) {
+    if (!validBatch(batch)) throw new Error('备份中有无效导入回执')
+  }
   return data
 }
 
@@ -104,7 +136,13 @@ export async function restoreBackupPayload(text: string): Promise<void> {
   const payload = parseBackupFile(text)
   isRestoring = true
   try {
-    await db.transaction('rw', BACKUP_TABLES.map(name => db.table(name)), async () => {
+    await db.transaction('rw', [...BACKUP_TABLES.map(name => db.table(name)), db.importDrafts], async () => {
+      // Drafts are device-local. Invalidate stale editors even when restoring a legacy backup.
+      await db.importDrafts.toCollection().modify(draft => { draft.revision++ })
+      if (!payload.tables.importBatches) {
+        await db.importBatches.clear()
+        for (const tx of payload.tables.transactions) delete (tx as { importBatchId?: string }).importBatchId
+      }
       for (const name of BACKUP_TABLES) {
         const rows = payload.tables[name]
         if (!rows) continue

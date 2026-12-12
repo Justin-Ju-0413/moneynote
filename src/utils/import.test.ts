@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 import { describe, it, expect } from 'vitest'
 import { parseBillFile } from './import'
+import { ALIPAY_TEMPLATE } from '@/bill-analyzer/builtinTemplates'
+import { parseWithTemplate, previewParse } from '@/bill-analyzer/universalParser'
 import type { BillTemplate } from '@/db/types'
 
 function csvFile(name: string, text: string): File {
@@ -17,6 +19,20 @@ const ALIPAY_CSV = [
 ].join('\n')
 
 describe('parseBillFile', () => {
+  it('按模板解析日/月/年格式，预览与入账一致，非法日期保留待复核', async () => {
+    const template = structuredClone(ALIPAY_TEMPLATE)
+    template.headerRowIndex = 0
+    template.encoding = 'utf-8'
+    template.columnMappings[0].transform = { dateFormat: 'DD/MM/YYYY HH:mm:ss' }
+    const csv = ALIPAY_CSV.replace('2026-07-01', '03/04/2026').replace('2026-07-05', '31/04/2026')
+    const parsed = await parseWithTemplate(csvFile('custom.csv', csv), template)
+    expect(parsed.rows[0].fields['交易时间']).toBe('2026-04-03 12:00:00')
+    expect(parsed.issues).toMatchObject([{ reason: 'invalid_date', location: '第 3 行' }])
+    const preview = previewParse(csv.split('\n').map(row => row.split(',')), 0, template)
+    expect(preview.rows[0].fields['交易时间']).toBe('2026-04-03')
+    expect(preview.warnings).toHaveLength(1)
+  })
+
   it('标准支付宝 CSV 命中内置模板,返回 builtin 匹配与行数据', async () => {
     const result = await parseBillFile(csvFile('alipay.csv', ALIPAY_CSV))
     expect(result.source).toBe('alipay')

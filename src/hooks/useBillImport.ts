@@ -1,6 +1,8 @@
-import type { ImportDraft, ReviewLine, ReviewRow } from '@/utils/importReview'
+import type { ReviewLine, ReviewRow } from '@/utils/importReview'
+import { commitDraft, findDraft, fingerprintFile, startDraft } from '@/db/repos/imports'
+import type { ReviewSession } from '@/db/repos/imports'
+import type { ImportBatch } from '@/db/types'
 import { useState, useRef, type RefObject } from 'react'
-import { bulkImportTransactions } from '@/db'
 import { useToast } from '@/components/ui/toast-context'
 import { useBillTemplateLearning } from '@/hooks/useBillTemplateLearning'
 import type { BillTemplate, ColumnMapping } from '@/db/types'
@@ -8,13 +10,11 @@ import { parseBillFile, SOURCE_LABELS } from '@/utils/import'
 import type { ParseResult } from '@/utils/import'
 import { classifyBillRows } from '@/utils/billClassifier'
 import { getAllTemplates } from '@/bill-analyzer/templateMatcher'
-import type { LLMConfig } from '@/llm/types'
-import type { ImportResultDetail } from '@/components/settings/ImportResultDialog'
+
+export type ReviewDecision = { revision: number; lines: ReviewLine[] } | null
 
 interface UseBillImportOptions {
-  /** 导入时注入解析/分类的 LLM 草稿配置（表单未保存也可用）；undefined 表示纯本地解析 */
-  llmConfig: LLMConfig | undefined
-  review: (draft: ImportDraft) => Promise<ReviewLine[] | null>
+  review: (draft: ReviewSession) => Promise<ReviewDecision>
   /** 隐藏文件选择器的 ref：由调用方创建并直接挂到 <input>，ref 不经返回对象传播（react-hooks/refs） */
   fileInputRef: RefObject<HTMLInputElement | null>
 }
@@ -28,11 +28,35 @@ export function useBillImport({ review, fileInputRef }: UseBillImportOptions) {
   const learning = useBillTemplateLearning()
   const [isImporting, setIsImporting] = useState(false)
   const [importProgress, setImportProgress] = useState('')
-  const [importResult, setImportResult] = useState<ImportResultDetail | null>(null)
+  const [importResult, setImportResult] = useState<ImportBatch | null>(null)
   const resolveCallbackRef = useRef<((template: BillTemplate | null) => void) | null>(null)
 
   const handleImportClick = () => {
     fileInputRef.current?.click()
+  }
+
+  const reviewDraft = async (draft: ReviewSession) => {
+    setImportProgress('等待核对')
+    const decision = await review(draft)
+    if (!decision) return
+    setImportProgress('写入数据库...')
+    const batch = await commitDraft(draft.id, decision.revision, decision.lines)
+    setImportResult(batch)
+    showToast(`${batch.sourceName} 导入完成，新增 ${batch.imported} 笔`, 'success')
+  }
+
+  const run = async (action: () => Promise<void>) => {
+    setIsImporting(true)
+    setImportProgress('解析文件...')
+    try {
+      await action()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '导入失败'
+      if (!(err instanceof DOMException && err.name === 'AbortError')) showToast(msg, 'error')
+    } finally {
+      setIsImporting(false)
+      setImportProgress('')
+    }
   }
 
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -40,14 +64,19 @@ export function useBillImport({ review, fileInputRef }: UseBillImportOptions) {
     if (!file || isImporting) return
     e.target.value = ''
 
-    setIsImporting(true)
-    setImportProgress('解析文件...')
-    try {
-      // 1. 解析文件（含模板匹配 + 学习流程）
+    await run(async () => {
+      const fileHash = await fingerprintFile(file)
+      const previous = await findDraft(fileHash)
+      if (previous) {
+        const pages = previous.pageCount
+          ? (await (await import('@/utils/documentImport')).readDocument(file, setImportProgress, true)).pages
+          : undefined
+        return reviewDraft({ ...previous, pages })
+      }
       const documentFile = /\.(pdf|png|jpe?g)$/i.test(file.name)
       const documentDraft = documentFile
         ? await (await import('@/utils/documentImport')).readDocument(file, setImportProgress) : undefined
-      const parseResult: ParseResult = documentDraft ? { source: file.name, rows: [], totalRows: 0 } : await parseBillFile(file, {
+      const parseResult: ParseResult = documentDraft ? { source: /\.pdf$/i.test(file.name) ? 'PDF 账单' : '图片账单', rows: [], totalRows: 0 } : await parseBillFile(file, {
         onLearnRequest: async (ctx) => {
           learning.startLearning(file, ctx)
           return new Promise<BillTemplate | null>((resolve) => {
@@ -58,8 +87,6 @@ export function useBillImport({ review, fileInputRef }: UseBillImportOptions) {
 
       if (parseResult.rows.length === 0 && !parseResult.issues?.length && !documentDraft) {
         showToast('文件中没有可导入的记录', 'info')
-        setIsImporting(false)
-        setImportProgress('')
         return
       }
 
@@ -83,47 +110,19 @@ export function useBillImport({ review, fileInputRef }: UseBillImportOptions) {
 
       if (classifyResult.transactions.length === 0 && !parseResult.issues?.length && !classifyResult.issues?.length && !documentDraft) {
         showToast('所有记录均被过滤，无可导入数据', 'info')
-        setIsImporting(false)
-        setImportProgress('')
         return
       }
 
-      // 3. 批量导入（去重）
+      // 3. 核对草稿（提交时重新查重）
       const rows: ReviewRow[] = classifyResult.transactions.map((tx, index) => ({
         transaction: tx, date: tx.date, type: tx.type, amount: String(tx.amount), note: tx.note || '',
         location: classifyResult.locations?.[index] || `第 ${index + 1} 行`, original: tx.rawInput || '', reason: '',
       }))
       rows.push(...parseResult.issues || [], ...classifyResult.issues || [])
-      setImportProgress('等待核对')
-      const lines = await review(documentDraft || { rows })
-      if (!lines) return
-      const selected = lines.filter(line => line.status === '新增' && line.transaction)
-      const receipt = lines.map(line => ({ location: line.row.location, status: String(line.status) }))
-      const selectedReceipt = receipt.filter(line => line.status === '新增')
-      setImportProgress('写入数据库...')
-      const result = await bulkImportTransactions(selected.map(line => line.transaction!), (i, status) => {
-        selectedReceipt[i].status = status
-      })
-
-      // 4. 结果反馈
-      const sourceName = SOURCE_LABELS[parseResult.source] || matchedTemplate?.name || parseResult.source
-      showToast(`${sourceName} 导入完成，新增 ${result.imported} 笔`, 'success')
-
-      setImportResult({
-        sourceName,
-        imported: result.imported,
-        skipped: result.skipped + lines.filter(line => line.status === '重复跳过').length,
-        receipt,
-        filtered: lines.filter(line => line.status === '规则过滤').length,
-        classifyResult: { ...classifyResult, transactions: selected.flatMap((line, i) => selectedReceipt[i].status === '新增' ? [line.transaction!] : []) },
-      })
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '导入失败'
-      if (!(err instanceof DOMException && err.name === 'AbortError')) showToast(msg, 'error')
-    } finally {
-      setIsImporting(false)
-      setImportProgress('')
-    }
+      const source = SOURCE_LABELS[parseResult.source] || matchedTemplate?.name || parseResult.source
+      const draft = await startDraft(fileHash, source, documentDraft || { rows })
+      await reviewDraft(draft)
+    })
   }
 
   // 学习回调：用户在 ColumnMappingDialog 中确认
@@ -150,6 +149,7 @@ export function useBillImport({ review, fileInputRef }: UseBillImportOptions) {
     importResult,
     learning,
     openFilePicker: handleImportClick,
+    resume: (draft: ReviewSession) => run(() => reviewDraft(draft)),
     onFileSelected: handleFileSelected,
     learningConfirm: handleLearningConfirm,
     learningCancel: handleLearningCancel,

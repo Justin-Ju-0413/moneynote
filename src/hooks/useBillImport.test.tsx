@@ -5,7 +5,9 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 import { reviewLines } from '@/utils/importReview'
 import { useBillImport } from './useBillImport'
 import { ToastContext } from '@/components/ui/toast-context'
-import { bulkImportTransactions } from '@/db'
+import { commitDraft } from '@/db/repos/imports'
+import { db } from '@/db'
+import type { ImportBatch } from '@/db/types'
 import { parseBillFile } from '@/utils/import'
 import { classifyBillRows } from '@/utils/billClassifier'
 import type { ParseResult, RawBillRow } from '@/utils/import'
@@ -21,14 +23,18 @@ vi.mock('@/utils/billClassifier', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/utils/billClassifier')>()
   return { ...actual, classifyBillRows: vi.fn() }
 })
-vi.mock('@/db', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/db')>()
-  return { ...actual, bulkImportTransactions: vi.fn() }
+vi.mock('@/db/repos/imports', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/db/repos/imports')>()
+  return { ...actual, commitDraft: vi.fn(), fingerprintFile: async () => 'test-hash' }
 })
 
 const parseBillFileMock = vi.mocked(parseBillFile)
 const classifyBillRowsMock = vi.mocked(classifyBillRows)
-const bulkImportMock = vi.mocked(bulkImportTransactions)
+const bulkImportMock = vi.mocked(commitDraft)
+function batch(imported: number, skipped = 0): ImportBatch {
+  return { id: 'test', sourceName: '支付宝', imported, skipped, filtered: 0, userSkipped: 0,
+    createdAt: Date.now(), incomeCents: 0, expenseCents: 0, receipt: [] }
+}
 
 const rows: RawBillRow[] = [
   { source: 'alipay', fields: { amount: '25', note: '咖啡' } },
@@ -81,12 +87,13 @@ function setup() {
   const fileInputRef = createRef<HTMLInputElement>()
   const wrapper = (props: { children?: React.ReactNode }) =>
     createElement(ToastContext.Provider, { value: { showToast } }, props.children)
-  const utils = renderHook(() => useBillImport({ llmConfig: undefined, fileInputRef, review: async draft => reviewLines(draft.rows, []) }), { wrapper })
+  const utils = renderHook(() => useBillImport({ fileInputRef, review: async draft => ({ revision: draft.revision, lines: reviewLines(draft.rows, []) }) }), { wrapper })
   return { ...utils, showToast, fileInputRef }
 }
 
 describe('useBillImport', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await db.importDrafts.clear()
     parseBillFileMock.mockReset()
     classifyBillRowsMock.mockReset()
     bulkImportMock.mockReset()
@@ -98,7 +105,7 @@ describe('useBillImport', () => {
     const showToast = vi.fn()
     const fileInputRef = createRef<HTMLInputElement>()
     fileInputRef.current = input
-    const { result } = renderHook(() => useBillImport({ llmConfig: undefined, fileInputRef, review: async draft => reviewLines(draft.rows, []) }), {
+    const { result } = renderHook(() => useBillImport({ fileInputRef, review: async draft => ({ revision: draft.revision, lines: reviewLines(draft.rows, []) }) }), {
       wrapper: (p: { children?: React.ReactNode }) =>
         createElement(ToastContext.Provider, { value: { showToast } }, p.children),
     })
@@ -129,7 +136,7 @@ describe('useBillImport', () => {
     const r = setup()
     let releaseParse!: (v: ParseResult) => void
     let releaseClassify!: () => void
-    let releaseBulk!: (v: { imported: number; skipped: number }) => void
+    let releaseBulk!: (v: ImportBatch) => void
     parseBillFileMock.mockImplementation(() => new Promise<ParseResult>((res) => { releaseParse = res }))
     classifyBillRowsMock.mockImplementation(async (_rows, opts) => {
       opts?.onProgress?.({ phase: 'classifying', current: 1, total: 2 })
@@ -143,11 +150,13 @@ describe('useBillImport', () => {
         skipReasons: { ignored: 1 },
       }
     })
-    bulkImportMock.mockImplementation(() => new Promise<{ imported: number; skipped: number }>((res) => { releaseBulk = res }))
+    bulkImportMock.mockImplementation(() => new Promise<ImportBatch>((res) => { releaseBulk = res }))
 
     let sending: Promise<void> | undefined
     act(() => { sending = r.result.current.onFileSelected(fileEvent(makeFile())) })
     await waitFor(() => expect(r.result.current.importProgress).toBe('解析文件...'))
+    // File hashing and draft lookup run before the parser installs its deferred promise.
+    await waitFor(() => expect(parseBillFileMock).toHaveBeenCalledTimes(1))
     expect(r.result.current.isImporting).toBe(true)
 
     await act(async () => { releaseParse(parseResult()) })
@@ -156,11 +165,11 @@ describe('useBillImport', () => {
     await act(async () => { releaseClassify() })
     await waitFor(() => expect(r.result.current.importProgress).toBe('写入数据库...'))
 
-    await act(async () => { releaseBulk({ imported: 2, skipped: 1 }) })
+    await act(async () => { releaseBulk(batch(2, 1)) })
     await act(async () => { await sending })
 
     expect(bulkImportMock).toHaveBeenCalledTimes(1)
-    expect(bulkImportMock.mock.calls[0][0]).toHaveLength(2)
+    expect(bulkImportMock.mock.calls[0][2]).toHaveLength(2)
     expect(r.showToast).toHaveBeenCalledWith('支付宝 导入完成，新增 2 笔', 'success')
     expect(r.result.current.isImporting).toBe(false)
     expect(r.result.current.importProgress).toBe('')
@@ -205,7 +214,7 @@ describe('useBillImport', () => {
     classifyBillRowsMock.mockResolvedValue(emptyClassifyResult([
       { amount: 25, category: 'food', date: '2026-09-01', type: 'expense', note: '咖啡' },
     ]))
-    bulkImportMock.mockResolvedValue({ imported: 1, skipped: 0 })
+    bulkImportMock.mockResolvedValue(batch(1))
     const r = setup()
     await act(async () => { await r.result.current.onFileSelected(fileEvent(makeFile())) })
     expect(r.result.current.importResult).not.toBeNull()
@@ -224,7 +233,7 @@ describe('useBillImport', () => {
     classifyBillRowsMock.mockResolvedValue(emptyClassifyResult([
       { amount: 25, category: 'food', date: '2026-09-01', type: 'expense', note: '咖啡' },
     ]))
-    bulkImportMock.mockResolvedValue({ imported: 1, skipped: 0 })
+    bulkImportMock.mockResolvedValue(batch(1))
 
     let sending: Promise<void> | undefined
     act(() => { sending = r.result.current.onFileSelected(fileEvent(makeFile())) })
@@ -250,7 +259,7 @@ describe('useBillImport', () => {
     classifyBillRowsMock.mockResolvedValue(emptyClassifyResult([
       { amount: 25, category: 'food', date: '2026-09-01', type: 'expense', note: '咖啡' },
     ]))
-    bulkImportMock.mockResolvedValue({ imported: 1, skipped: 0 })
+    bulkImportMock.mockResolvedValue(batch(1))
 
     let sending: Promise<void> | undefined
     act(() => { sending = r.result.current.onFileSelected(fileEvent(makeFile())) })
