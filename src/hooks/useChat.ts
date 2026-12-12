@@ -180,8 +180,9 @@ export function useChat() {
 
   // 确认卡片:执行 record/modify/delete
   const confirmCard = useCallback(async (messageId: number) => {
-    // Claim the pending card and write the ledger together, including across tabs.
-    const parsed = await db.transaction('rw', db.chatMessages, db.transactions, db.categories, async () => {
+    // The confirmed badge is a durable receipt: a reload must see both entry and rule.
+    let learningFailed = false
+    const commit = () => db.transaction('rw', [db.chatMessages, db.transactions, db.categories, db.learningRules], async () => {
       const msg = await db.chatMessages.get(messageId)
       if (!msg?.card || msg.card.status !== 'pending') return
       const card = msg.card
@@ -207,23 +208,34 @@ export function useChat() {
           amount: p.amount, category: p.category, date: p.date, time: p.time || undefined,
           note: p.note, type: p.type, rawInput: p.rawInput, createdAt: now, updatedAt: now,
         })
+        const merchant = p.note || p.rawInput
+        if (!learningFailed && merchant?.trim()) {
+          try {
+            await recordLearning(merchant, p.category, 'manual', 1)
+          } catch (err) {
+            learningFailed = true
+            throw err
+          }
+        }
       } else if (card.kind === 'modify' && card.txId !== undefined && card.changes) {
         await db.transactions.update(card.txId, { ...card.changes, updatedAt: now })
       } else if (card.kind === 'delete' && card.txId !== undefined) {
         await db.transactions.delete(card.txId)
       }
-      await db.chatMessages.update(messageId, { card: { ...card, status: 'confirmed' } })
-      return card.kind === 'record' ? card.parsed : undefined
+      await db.chatMessages.update(messageId, {
+        card: { ...card, status: 'confirmed' },
+        ...(learningFailed ? { content: '交易已保存，但未能记住本次分类。' } : {}),
+      })
     })
 
-    // Learning failures must not roll back an explicitly confirmed entry.
-    const merchant = parsed?.note || parsed?.rawInput
-    if (parsed && merchant?.trim()) {
-      try {
-        await recordLearning(merchant, parsed.category, 'manual', 1)
-      } catch (err) {
-        log.warn('学习规则写入失败（聊天确认）', err)
-      }
+    try {
+      await commit()
+    } catch (err) {
+      // A failed nested transaction aborts all writes. Re-check pending status
+      // under a new lock before retrying just the explicitly confirmed transaction.
+      if (!learningFailed) throw err
+      log.warn('学习失败，重新保存交易（不写规则）', err)
+      await commit()
     }
   }, [])
 
