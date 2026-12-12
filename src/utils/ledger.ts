@@ -1,3 +1,4 @@
+import { formatAmount } from './format'
 import dayjs from 'dayjs'
 import type { Transaction } from '@/db/types'
 
@@ -21,7 +22,7 @@ export function cents(amount: number) {
 }
 
 export function yuan(value: number) {
-  return '¥' + (value / 100).toFixed(2).replace(/\.00$/, '')
+  return formatAmount(value / 100).replace(/\.00$/, '')
 }
 
 export function budgetStatus(limit: number, spent: number, today: string) {

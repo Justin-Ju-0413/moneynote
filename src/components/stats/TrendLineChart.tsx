@@ -1,3 +1,5 @@
+import { useNavigate } from 'react-router-dom'
+import { historyUrl } from '@/utils/ledger'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { BarChart3 } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
@@ -11,6 +13,7 @@ interface TrendLineChartProps {
 }
 
 export function TrendLineChart({ data, dateRange }: TrendLineChartProps) {
+  const navigate = useNavigate()
   const start = dayjs(dateRange[0])
   const end = dayjs(dateRange[1])
   const days = end.diff(start, 'day') + 1
@@ -41,7 +44,11 @@ export function TrendLineChart({ data, dateRange }: TrendLineChartProps) {
       <div className="h-40 md:h-52 lg:h-64">
         <ResponsiveContainer width="100%" height="100%">
           {/* 轴/线条/浮层用主题 CSS 变量，跟随亮暗模式 */}
-          <LineChart data={chartData}>
+          <LineChart data={chartData} onClick={({activeTooltipIndex}) => {
+            if (activeTooltipIndex == null) return
+            const day = start.add(Number(activeTooltipIndex),'day').format('YYYY-MM-DD')
+            navigate(historyUrl(day,day,'expense'))
+          }}>
             <XAxis dataKey="date" tick={{ fontSize: 9, fill: 'var(--color-text-muted)' }} axisLine={false} tickLine={false} />
             <YAxis tick={{ fontSize: 9, fill: 'var(--color-text-muted)' }} axisLine={false} tickLine={false} width={40} />
             <Tooltip

@@ -1,3 +1,6 @@
+import { formatAmount } from '@/utils/format'
+import { Link, useNavigate } from 'react-router-dom'
+import { historyUrl } from '@/utils/ledger'
 import { useState } from 'react'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { PieChart as PieChartIcon, ChevronDown, ArrowUpRight, ArrowDownRight } from 'lucide-react'
@@ -10,6 +13,7 @@ const TOP_N = 5
 
 interface CategoryPieChartProps {
   data: Record<string, number>
+  range: [string,string]
   total: number
   /** 上期同口径分类支出（如上月）；缺某分类或无上期数据时不显示环比箭头 */
   previous?: Record<string, number>
@@ -37,8 +41,10 @@ function MoMDelta({ current, previous }: { current: number; previous: number | u
   )
 }
 
-export function CategoryPieChart({ data, total, previous }: CategoryPieChartProps) {
+export function CategoryPieChart({ data, total, previous, range }: CategoryPieChartProps) {
   const { getInfo } = useCategories()
+  const navigate = useNavigate()
+  const link = (id: string) => historyUrl(...range,'expense',id)
   const [expanded, setExpanded] = useState(false)
   const chartData = Object.entries(data)
     .map(([category, amount]) => {
@@ -70,7 +76,7 @@ export function CategoryPieChart({ data, total, previous }: CategoryPieChartProp
         <div className="w-32 h-32 md:w-40 md:h-40 lg:w-48 lg:h-48 shrink-0">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
-              <Pie data={positive} cx="50%" cy="50%" innerRadius="45%" outerRadius="85%" dataKey="value" strokeWidth={0}>
+              <Pie data={positive} cursor="pointer" onClick={(_,i)=>navigate(link(positive[i].id))} cx="50%" cy="50%" innerRadius="45%" outerRadius="85%" dataKey="value" strokeWidth={0}>
                 {positive.map((entry, index) => (
                   <Cell key={index} fill={entry.color} />
                 ))}
@@ -83,15 +89,15 @@ export function CategoryPieChart({ data, total, previous }: CategoryPieChartProp
           {/* 展开时完整列表可滚动（隐藏滚动条），折叠时只显示 Top5 */}
           <div className={`space-y-2.5 ${expanded ? 'max-h-60 overflow-y-auto scrollbar-hide pr-1' : ''}`}>
             {visible.map((item) => (
-              <div key={item.id} className="flex items-center gap-2">
+              <Link to={link(item.id)} key={item.id} className="flex items-center gap-2 min-h-8 hover:text-accent">
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
                 <span className="text-[11px] text-text-secondary flex-1 truncate">{item.name}</span>
                 <MoMDelta current={item.value} previous={previous?.[item.id]} />
-                <span className="text-[11px] font-heading tabular-nums text-text">{item.value < 0 ? '净退款 ' : ''}¥{Math.abs(item.value).toFixed(2)}</span>
+                <span className="text-[11px] font-heading tabular-nums text-text">{item.value < 0 ? '净退款 ' : ''}{formatAmount(Math.abs(item.value))}</span>
                 <span className="text-[10px] font-mono text-text-muted w-9 text-right shrink-0">
                   {positiveTotal > 0 && item.value > 0 ? ((item.value / positiveTotal) * 100).toFixed(0)+'%' : '—'}
                 </span>
-              </div>
+              </Link>
             ))}
           </div>
           {chartData.length > TOP_N && (

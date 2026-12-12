@@ -1,5 +1,5 @@
 import { netRows } from '@/db/repos/refunds'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowUpRight, ChevronRight, Copy, FileText, RotateCw, Tags, Undo2, X } from 'lucide-react'
@@ -11,15 +11,14 @@ import { useChat } from '@/hooks/useChat'
 import { useCategories } from '@/hooks/useCategories'
 import { useLedger } from '@/components/layout/ledger-context'
 import { PageHeader, VisibilityButton } from '@/components/layout/PageHeader'
-import { ChatMessageList } from '@/components/chat/ChatMessageList'
 import { ChatInput } from '@/components/chat/ChatInput'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { budgetStatus, historyUrl, monthRange } from '@/utils/ledger'
-import { formatDate } from '@/utils/format'
+import { formatDate, formatAmount as money } from '@/utils/format'
 
-const formatter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-function money(n: number) { return '¥' + formatter.format(n) }
+const ChatMessageList = lazy(() => import('@/components/chat/ChatMessageList').then(m => ({ default: m.ChatMessageList })))
+
 
 function Conversation() {
   const chat = useChat()
@@ -37,8 +36,10 @@ function Conversation() {
       </div>
       <div className="max-h-[38dvh] overflow-y-auto">
         {chat.loadEarlier && <button className="text-sm text-accent py-3" onClick={chat.loadEarlier}>查看更早的对话</button>}
-        <ChatMessageList messages={chat.messages} sending={chat.sending} onConfirm={chat.confirmCard}
-          onCancel={chat.cancelCard} aiEnabled={chat.aiEnabled} />
+        <Suspense fallback={<p className="text-sm text-text-muted">正在加载对话…</p>}>
+          <ChatMessageList messages={chat.messages} sending={chat.sending} onConfirm={chat.confirmCard}
+            onCancel={chat.cancelCard} aiEnabled={chat.aiEnabled} />
+        </Suspense>
       </div>
     </div>}
     {!hidden && <ChatInput onSend={text => { setOpen(true); void chat.sendMessage(text) }}
@@ -160,6 +161,7 @@ export function HomePage() {
         </div>)}
         {!recent.length && <p className="py-5 text-sm text-text-muted">这个月还没有流水。记一笔或导入账单开始核对。</p>}
         <Link className="inline-flex items-center gap-2 my-4 text-sm text-accent" to={'/stats?report='+month}><FileText size={16}/>{current ? '本月报告' : '查看月报'}</Link>
+        <Link className="ml-5 text-sm text-accent" to={'/review?tab=close&month='+month}>月结与历史版本</Link>
       </section>
     </div>
   </>

@@ -1,12 +1,14 @@
 import dayjs from 'dayjs'
 
+const currency = new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+
 export function formatAmount(amount: number): string {
-  return `¥${amount.toFixed(2)}`
+  return `¥${currency.format(amount)}`
 }
 
 /** 带符号金额：收入 +¥x.xx，支出 -¥x.xx */
 export function formatAmountSigned(amount: number, type: string): string {
-  return `${type === 'income' ? '+' : '-'}¥${amount.toFixed(2)}`
+  return `${type === 'income' ? '+' : '-'}¥${currency.format(amount)}`
 }
 
 export function formatAmountShort(amount: number): string {

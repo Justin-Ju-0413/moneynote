@@ -14,7 +14,8 @@ import { useReviewCount } from '@/hooks/useReviewCount'
 export function AppShell({ children }: { children: ReactNode }) {
   const today = useToday()
   const location = useLocation()
-  const selected = new URLSearchParams(location.search).get('month')
+  const params = new URLSearchParams(location.search)
+  const selected = params.get('month') ?? params.get('start')?.slice(0,7) ?? params.get('report')
   const month = selected && /^\d{4}-(0[1-9]|1[0-2])$/.test(selected) ? selected : today.slice(0,7)
   const [quick, setQuick] = useState<{ repeat?: Transaction } | null>(null)
   const [hidden, setHidden] = useState(() => localStorage.getItem('hideAmounts') === 'true')

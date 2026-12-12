@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { LedgerBrowser } from '@/components/transaction/LedgerBrowser'
 import { EditDialog } from '@/components/transaction/EditDialog'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { useDedup } from '@/hooks/useDedup'
@@ -27,6 +28,7 @@ export function HistoryPage() {
     setLoaded(openId)
   }
   const [showDedup, setShowDedup] = useState(params.has('dedup'))
+  const [merge,setMerge] = useState<{ record: DedupRecord; action:'MERGE_KEEP_A'|'MERGE_KEEP_B'; message:string }>()
   const [dedupBusy, setDedupBusy] = useState(false)
   const { showToast } = useToast()
   const { pendingRecords, txMap, detect, handleDuplicate } = useDedup()
@@ -37,9 +39,11 @@ export function HistoryPage() {
 
   const handleDetect = async () => {
     setDedupBusy(true)
+    try {
     const count = await detect()
     showToast(count > 0 ? `发现 ${count} 组疑似重复` : '未发现疑似重复', count > 0 ? 'success' : 'info')
-    setDedupBusy(false)
+    } catch { showToast('检测失败，请重试','error') }
+    finally { setDedupBusy(false) }
   }
 
   const handleDedupAction = async (record: DedupRecord, action: 'MERGE_KEEP_A' | 'MERGE_KEEP_B' | 'IGNORE') => {
@@ -123,8 +127,8 @@ export function HistoryPage() {
                     </div>
                   </div>
                   <div className="flex gap-1.5">
-                    <Button size="sm" variant="secondary" onClick={() => handleDedupAction(r, 'MERGE_KEEP_A')} className="flex-1">保留A删B</Button>
-                    <Button size="sm" variant="secondary" onClick={() => handleDedupAction(r, 'MERGE_KEEP_B')} className="flex-1">保留B删A</Button>
+                    <Button size="sm" variant="secondary" onClick={() => setMerge({record:r, action:'MERGE_KEEP_A', message:'保留 A，删除 B「'+(b.note||b.category)+'」，移除 '+formatAmountSigned(b.amount,b.type)})} className="flex-1">保留A删B</Button>
+                    <Button size="sm" variant="secondary" onClick={() => setMerge({record:r,action:'MERGE_KEEP_B',message:'保留 B，删除 A「'+(a.note||a.category)+'」，移除 '+formatAmountSigned(a.amount,a.type)})} className="flex-1">保留B删A</Button>
                     <Button size="sm" variant="ghost" onClick={() => handleDedupAction(r, 'IGNORE')} className="flex-1">忽略</Button>
                   </div>
                 </div>
@@ -140,6 +144,8 @@ export function HistoryPage() {
           </div>
         </div>
       </Dialog>
+      <ConfirmDialog open={!!merge} title="预览合并" message={merge?.message ?? ''} danger confirmText="确认合并"
+        onCancel={()=>setMerge(undefined)} onConfirm={()=>{if(merge) void handleDedupAction(merge.record,merge.action); setMerge(undefined)}} />
     </div>
   )
 }

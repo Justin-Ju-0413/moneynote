@@ -53,7 +53,8 @@ export function MonthReport({ range, stats, previous, close }: {
         </Link>)}
       </div>}
       <div className="sticky bottom-0 flex items-center justify-between gap-2 bg-bg pt-2">
-        <Link className="text-sm font-medium text-accent" to={historyUrl(...range)}>查看整月明细 →</Link>
+        <div className="flex flex-wrap gap-x-4 gap-y-2"><Link className="text-sm font-medium text-accent" to={historyUrl(...range)}>查看整月明细 →</Link>
+          <Link className="text-sm font-medium text-accent" to={'/review?tab=close&month='+month}>核对与月结 →</Link></div>
         <Button className="inline-flex items-center gap-1.5" onClick={() =>
           downloadFile(report.text, 'MoneyNote-' + month + '.txt', 'text/plain;charset=utf-8')}>
           <Download size={15} />导出月报

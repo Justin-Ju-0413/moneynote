@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '@/db'
+import { useLedger } from '@/components/layout/ledger-context'
 import { Search, SlidersHorizontal } from 'lucide-react'
 import dayjs from 'dayjs'
 import { Chip } from '@/components/ui/Chip'
@@ -23,6 +25,25 @@ function LedgerResults({ filters, active, onEdit }: {
   const sentinel = useRef<HTMLDivElement>(null)
   const rows = useLiveQuery(() => queryTransactions({ ...filters, limit }), [filters, limit])
   const summary = useLiveQuery(() => active ? summarizeTransactions(filters) : null, [active, filters])
+  const {counts} = useLedger()
+  const annotations = useLiveQuery(async () => {
+    if (!rows?.length) return
+    const ids = rows.map(t=>t.id!)
+    const batchIds = [...new Set(rows.flatMap(t=>t.importBatchId ? [t.importBatchId] : []))]
+    const [links,batches] = await Promise.all([
+      db.refundLinks.where('refundId').anyOf(ids).or('expenseId').anyOf(ids).toArray(),
+      db.importBatches.bulkGet(batchIds),
+    ])
+    return { linked: new Set(links.flatMap(l => [l.refundId,l.expenseId])),
+      sources: new Map(batches.map(b => [b?.id,b?.sourceName])) }
+  },[rows])
+  const markers = useMemo(()=>{
+    const pending = new Set(counts.items.flatMap(i=>i.rows.map(t=>t.id)))
+    return new Map((rows ?? []).map(t => [t.id!,{
+      source: t.importBatchId ? annotations?.sources.get(t.importBatchId) ?? '账单导入' : '日常记账',
+      linked: !!annotations?.linked.has(t.id!), pending: pending.has(t.id),
+    }]))
+  },[annotations,counts.items,rows])
   const more = rows?.length === limit && (!summary || summary.count > limit)
   useEffect(() => {
     const el = sentinel.current
@@ -46,7 +67,7 @@ function LedgerResults({ filters, active, onEdit }: {
       <span className="flex-1 pl-11">交易说明</span><span className="w-[16%]">分类</span><span className="w-[18%]">交易时间</span>
       <span className="w-[12%]">来源</span><span className="w-[15%] text-right">金额</span><span className="w-[15px]" />
     </div>
-    <TransactionList transactions={rows} onItemClick={onEdit} footer={<div ref={sentinel} className="h-4" />} />
+    <TransactionList transactions={rows} markers={markers} onItemClick={onEdit} footer={<div ref={sentinel} className="h-4" />} />
   </div>
 }
 

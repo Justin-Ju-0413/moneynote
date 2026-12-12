@@ -1,3 +1,5 @@
+import { useNavigate } from 'react-router-dom'
+import { historyUrl, monthRange } from '@/utils/ledger'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 import { ArrowUpRight, ArrowDownRight, Minus, GitCompareArrows } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
@@ -39,6 +41,7 @@ function DeltaPill({ label, pct }: { label: string; pct: number | null }) {
 
 /** 月度支出对比：本月 vs 上月（环比），去年同月有数据时追加同比柱 */
 export function MonthCompareChart({ monthKey, data }: MonthCompareChartProps) {
+  const navigate = useNavigate()
   // 查询中隐藏整卡，避免占位闪烁
   if (!data) return null
 
@@ -71,7 +74,7 @@ export function MonthCompareChart({ monthKey, data }: MonthCompareChartProps) {
   }
 
   const hasAnyData =
-    data.current > 0 || data.previous > 0 || (data.hasLastYearData && data.lastYear > 0)
+    data.current !== 0 || data.previous !== 0 || (data.hasLastYearData && data.lastYear !== 0)
 
   if (!hasAnyData) {
     return (
@@ -117,7 +120,11 @@ export function MonthCompareChart({ monthKey, data }: MonthCompareChartProps) {
               content={<ChartTooltip />}
               cursor={{ fill: 'var(--color-primary-50)' }}
             />
-            <Bar dataKey="amount" name="支出" radius={[6, 6, 0, 0]} barSize={36}>
+            <Bar dataKey="amount" cursor="pointer" onClick={(_, i) => {
+              const key = bars[i].key
+              const date = key === 'previous' ? prev : key === 'lastYear' ? lastYear : current
+              navigate(historyUrl(...monthRange(date.format('YYYY-MM-DD')), 'expense'))
+            }} name="支出" radius={[6, 6, 0, 0]} barSize={36}>
               {bars.map((entry) => (
                 <Cell key={entry.key} fill={entry.color} />
               ))}

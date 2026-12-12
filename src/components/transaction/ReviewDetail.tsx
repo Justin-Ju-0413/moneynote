@@ -31,7 +31,7 @@ export function ReviewDetail({issue, done}:{issue:Issue;done:()=>void}) {
   if (issue.kind === 'refund') return <RefundMatch refund={first} onDismiss={dismiss} onDone={done}/>
   const label = (t:Transaction) => t.note || getInfo(t.category).name
   const [kept, removed] = keep === first.id ? [first,second] : [second,first]
-  const change = '本月'+(first.type==='income' ? '收入' : '支出')+'减少 '+formatAmount(first.amount)
+  const change = '本月'+(first.type==='income' ? '收入' : '支出')+'减少'
   async function submit(apply: boolean) {
     if (busy) return
     setBusy(true)
@@ -54,13 +54,13 @@ export function ReviewDetail({issue, done}:{issue:Issue;done:()=>void}) {
             getInfo(t.category).name,<Source key={t.id} tx={t}/>][i]}</span></td>)}
         </tr>)}</tbody>
       </table>
-      <p className="mt-6 text-lg font-semibold">合并后，{change}</p>
+      <p className="mt-6 text-lg font-semibold">合并后，{change} <span className="text-income">{formatAmount(first.amount)}</span></p>
       <p className="text-sm text-text-muted mt-2 mb-8 break-all">保留「{label(kept)}」，移除「{label(removed)}」。</p>
       <div className="decision-buttons">
         <Button disabled={busy} variant="secondary" onClick={()=>submit(false)}>两笔都保留</Button>
         <Button disabled={busy} onClick={()=>setPreview(true)}>预览合并</Button>
       </div>
-      <ConfirmDialog open={preview} title="确认合并重复交易" danger message={'保留 #'+kept.id+' '+label(kept)+'，删除 #'+removed.id+' '+label(removed)+'。'+change+'。'}
+      <ConfirmDialog open={preview} title="确认合并重复交易" danger message={'保留 #'+kept.id+' '+label(kept)+'，删除 #'+removed.id+' '+label(removed)+'。'+change+' '+formatAmount(first.amount)+'。'}
         confirmText="确认合并" onConfirm={()=>submit(true)} onCancel={()=>setPreview(false)}/>
     </> : <>
       <h3 className="font-medium text-xl break-all">{label(first)} · {formatAmountSigned(first.amount,first.type)}</h3>

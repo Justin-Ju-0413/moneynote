@@ -4,10 +4,10 @@ import { NAV_TABS } from '@/utils/constants'
 import { useLedger } from './ledger-context'
 
 export function BottomNav() {
-  const { enter, counts } = useLedger()
+  const { enter, counts, month } = useLedger()
   const link = (i: number) => {
     const tab = NAV_TABS[i]
-    return <NavLink key={tab.to} end to={tab.to} className="mobile-tab">
+    return <NavLink key={tab.to} end to={tab.to === '/review' ? '/review?month='+month : tab.to} className="mobile-tab">
       <tab.icon size={23} strokeWidth={1.85} />
       {tab.label}
       {tab.to === '/review' && counts.total > 0 && <span className="absolute top-1 right-[26%] size-2 rounded-full bg-amber-500" />}

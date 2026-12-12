@@ -27,6 +27,8 @@ export function Dialog({ open, onClose, title, children }: DialogProps) {
     panel?.focus()
 
     const onKeyDown = (e: KeyboardEvent) => {
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
+      if (dialogs[dialogs.length-1] !== panel) return
       if (e.key === 'Escape') {
         onCloseRef.current()
         return
