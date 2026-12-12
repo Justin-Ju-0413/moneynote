@@ -21,7 +21,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const dismiss = (id: number) => setToasts((prev) => prev.filter((t) => t.id !== id))
 
   const colors = {
-    success: 'bg-primary-600 text-bg',
+    success: 'bg-primary-600 text-on-primary',
     error: 'bg-danger text-bg',
     info: 'bg-code-bg text-code-text',
   }

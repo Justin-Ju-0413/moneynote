@@ -59,7 +59,7 @@ export function QuickEntryDialog({ today, recent, repeat, onClose }: Props) {
       <fieldset className="min-w-0 space-y-4" disabled={busy}>
         <div className="flex rounded-button bg-primary-100/60 p-1">
           {(['expense', 'income'] as const).map(type => <button key={type} type="button" aria-pressed={entry.type === type}
-            className={`flex-1 rounded-lg py-2 text-sm font-medium ${entry.type === type ? 'bg-primary-600 text-bg' : 'text-text-muted'}`}
+            className={`flex-1 rounded-lg py-2 text-sm font-medium ${entry.type === type ? 'bg-primary-600 text-on-primary' : 'text-text-muted'}`}
             onClick={() => { if (entry.type !== type) edit({ type, category: type === 'income' ? 'income_other' : 'other' }) }}>
             {type === 'expense' ? '支出' : '收入'}
           </button>)}

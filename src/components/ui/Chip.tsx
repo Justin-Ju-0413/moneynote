@@ -23,7 +23,7 @@ export function Chip({ active, onClick, children, size = 'sm', className = '' }:
       aria-pressed={active}
       className={`${sizes[size]} rounded-full text-[11px] font-medium whitespace-nowrap transition-colors ${
         active
-          ? 'bg-primary-600 text-bg'
+          ? 'bg-primary-600 text-on-primary'
           : 'border border-primary-300/50 text-text-muted hover:text-accent hover:bg-primary-50/40'
       } ${className}`}
     >

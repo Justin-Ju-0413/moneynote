@@ -86,7 +86,7 @@ function MessageBubble({
           <motion.div
             className={`px-3.5 py-2.5 text-sm whitespace-pre-wrap break-words ${
               isUser
-                ? 'bg-primary-600 text-bg rounded-2xl rounded-br-md'
+                ? 'bg-primary-600 text-on-primary rounded-2xl rounded-br-md'
                 : 'bg-primary-50/70 border border-primary-200/40 text-text rounded-2xl rounded-bl-md'
             }`}
             initial={{ opacity: 0, y: 6 }}

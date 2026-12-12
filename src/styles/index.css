@@ -9,6 +9,7 @@
   --color-primary-400: #4a86c7;
   --color-primary-500: #1a6bb5;
   --color-primary-600: #0c4a94;
+  --color-on-primary: #ffffff;
   --color-primary-700: #0b3d7d;
   --color-primary-800: #0f3468;
   --color-primary-900: #122e57;
@@ -86,7 +87,7 @@
   --color-primary-500: #5f93c7;
   --color-primary-600: #115a94;
   --color-primary-700: #2470ad;
-  --color-primary-800: #2f80c0;
+  --color-primary-800: #0d497a;
   --color-primary-900: #122e57;
 
   --color-accent: #7baada;
@@ -100,8 +101,8 @@
   --color-bg: #0e1721;
   --color-text: #d8e4ee;
   --color-text-secondary: #9fb3c4;
-  --color-text-muted: #64798c;
-  --color-text-placeholder: #46586a;
+  --color-text-muted: #95aabe;
+  --color-text-placeholder: #839bb2;
 
   /* AI 工作台建议类型语义色：暗色提亮镜像 */
   --color-task-category: #60a5fa;

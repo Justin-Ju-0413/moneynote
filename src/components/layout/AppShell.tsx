@@ -24,7 +24,7 @@ export function AppShell({ children }: AppShellProps) {
               className={({ isActive }) =>
                 `flex items-center gap-3 px-4 py-2.5 rounded-[10px] text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-primary-600 text-bg'
+                    ? 'bg-primary-600 text-on-primary'
                     : 'text-text-muted hover:text-accent hover:bg-primary-50/40'
                 }`
               }
