@@ -1,5 +1,6 @@
+import dayjs from 'dayjs'
 import type { BillTemplate, ColumnMapping, FilterRule } from '@/db/types'
-import type { RawBillRow } from '@/utils/import'
+import type { RawBillRow, RowIssue } from '@/utils/import'
 import * as log from '@/utils/log'
 import { parseCSVLine } from '@/utils/csv'
 import { readXlsxGrid } from '@/utils/spreadsheet'
@@ -9,6 +10,7 @@ export interface ParseResult {
   rows: RawBillRow[]
   totalRows: number
   templateId?: number
+  issues?: RowIssue[]
   diagnostics?: { totalScanned: number; skippedRows: number; reasons: Record<string, number> }
 }
 
@@ -65,6 +67,7 @@ export async function parseWithTemplate(
   }
 
   const rows: RawBillRow[] = []
+  const issues: RowIssue[] = []
   const reasons: Record<string, number> = {}
   let totalScanned = 0
   let skippedRows = 0
@@ -76,7 +79,7 @@ export async function parseWithTemplate(
 
   for (let i = headerIndex + 1; i < data.length; i++) {
     const rowData = data[i]
-    if (!rowData || rowData.length < 2) continue
+    if (!rowData?.some(cell => String(cell ?? "").trim())) continue
     totalScanned++
 
     // 提取原始单元格值
@@ -90,22 +93,33 @@ export async function parseWithTemplate(
       }
     }
 
+    const location = `第 ${i + 1} 行`
+    const reject = (reason: string, filtered = false) => {
+      trackSkip(reason)
+      const amount = parseAmount(cellValues[amountMapping.columnIndex] || '', amountMapping.transform)
+      const dir = directionMapping ? resolveDirection(cellValues[directionMapping.columnIndex] || '', directionMapping.transform)
+        : amountMapping.transform?.signedAmount ? (amount < 0 ? 'expense' : 'income') : ''
+      issues.push({ location, original: cellValues.join(' · '), reason, filtered,
+        date: normalizeDate(cellValues[dateMapping.columnIndex] || ''),
+        amount: Number.isFinite(amount) ? String(Math.abs(amount)) : '', type: dir,
+        note: cellValues[alignedMappings.find(m => m.role === 'note')?.columnIndex ?? -1] || '' })
+    }
     // 应用过滤规则
     const skipReason = applyFilterRules(cellValues, alignedFilters)
-    if (skipReason) { trackSkip(`filter:${skipReason}`); continue }
+    if (skipReason && skipReason !== 'refund') { reject(`filter:${skipReason}`, true); continue }
 
     // 解析金额
     const rawAmount = cellValues[amountMapping.columnIndex] || ''
     const amountNum = parseAmount(rawAmount, amountMapping.transform)
-    if (isNaN(amountNum) || amountNum === 0) { trackSkip('invalid_amount'); continue }
+    if (isNaN(amountNum) || amountNum === 0) { reject('invalid_amount'); continue }
 
     // 解析日期
     const rawDate = cellValues[dateMapping.columnIndex] || ''
     const dateStr = normalizeDate(rawDate, dateMapping.transform?.dateFormat)
-    if (!dateStr) { trackSkip('invalid_date'); continue }
+    if (!dateStr) { reject('invalid_date'); continue }
 
     // 解析方向
-    let direction: 'income' | 'expense' = 'expense'
+    let direction: string = ''
     if (directionMapping) {
       const dirValue = cellValues[directionMapping.columnIndex] || ''
       direction = resolveDirection(dirValue, directionMapping.transform)
@@ -113,6 +127,7 @@ export async function parseWithTemplate(
       direction = amountNum < 0 ? 'expense' : 'income'
     }
 
+    if (!direction) { reject('unknown_direction'); continue }
     // 构建标准化字段
     const fields: Record<string, string> = {
       '交易时间': dateStr,
@@ -146,7 +161,11 @@ export async function parseWithTemplate(
       }
     }
 
-    rows.push({ source: template.source as 'alipay' | 'wechat' | 'pingan', fields })
+    const clock = rawDate.match(/[ T](\d{1,2}:\d{2}(?::\d{2})?)/)?.[1]
+    Object.assign(fields, { '交易时间': clock ? dateStr + ' ' + clock : dateStr,
+      '金额': /^\d+(?:\.\d+)?$/.test(rawAmount) ? rawAmount : String(Math.abs(amountNum)),
+      '收/支': direction === 'income' ? '收入' : '支出' })
+    rows.push({ source: template.source, location, fields })
   }
 
   return {
@@ -154,6 +173,7 @@ export async function parseWithTemplate(
     rows,
     totalRows: rows.length,
     templateId: template.id,
+    issues,
     diagnostics: { totalScanned, skippedRows, reasons },
   }
 }
@@ -193,7 +213,7 @@ export function previewParse(
     }
 
     const skipReason = applyFilterRules(cellValues, template.filterRules)
-    if (skipReason) {
+    if (skipReason && skipReason !== 'refund') {
       warnings.push(`第 ${i - headerIndex} 行被过滤: ${skipReason}`)
       continue
     }
@@ -212,7 +232,7 @@ export function previewParse(
       continue
     }
 
-    let direction: 'income' | 'expense' = 'expense'
+    let direction: string = ''
     const directionMapping = template.columnMappings.find(m => m.role === 'direction')
     if (directionMapping) {
       const dirValue = cellValues[directionMapping.columnIndex] || ''
@@ -226,6 +246,8 @@ export function previewParse(
       '金额': String(Math.abs(amountNum)),
       '收/支': direction === 'income' ? '收入' : '支出',
     }
+
+    if (!direction) { warnings.push(`第 ${i + 1} 行收支方向待核对`); continue }
 
     // 添加备注和交易对方
     const noteMapping = template.columnMappings.find(m => m.role === 'note')
@@ -317,21 +339,15 @@ function parseAmount(raw: string, transform?: ColumnMapping['transform']): numbe
   for (const ch of stripChars) {
     cleaned = cleaned.split(ch).join('')
   }
-  return parseFloat(cleaned)
+  return cleaned.trim() && Number.isFinite(Number(cleaned)) ? Number(cleaned) : NaN
 }
 
 function normalizeDate(raw: string, _dateFormat?: string): string {
-  if (!raw) return ''
-  // 已是 YYYY-MM-DD 格式（10字符）
-  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
-    return raw.length > 10 ? raw.slice(0, 10) : raw
-  }
-  // YYYY/MM/DD 格式
-  if (/^\d{4}\/\d{1,2}\/\d{1,2}/.test(raw)) {
-    return raw.replace(/\//g, '-').slice(0, 10)
-  }
-  // 兜底返回原始值（截断到日期部分）
-  return raw.slice(0, 10)
+  const match = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/.exec(raw.trim())
+  if (!match) return ''
+  const iso = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`
+  return dayjs(iso).format('YYYY-MM-DD') === iso ? iso : ''
+
 }
 
 function formatDate(date: Date, _dateFormat?: string): string {
@@ -347,14 +363,14 @@ function formatDate(date: Date, _dateFormat?: string): string {
   return `${y}-${m}-${d} ${hh}:${mm}:${ss}`
 }
 
-function resolveDirection(value: string, transform?: ColumnMapping['transform']): 'income' | 'expense' {
+function resolveDirection(value: string, transform?: ColumnMapping['transform']): string {
   if (transform?.directionMap) {
     const mapped = transform.directionMap[value]
     if (mapped) return mapped
   }
   // 默认规则
   if (value === '收入' || value === '借') return 'income'
-  return 'expense'
+  return value === '支出' || value === '贷' ? 'expense' : ''
 }
 
 export function applyFilterRules(cellValues: string[], rules: FilterRule[]): string | null {

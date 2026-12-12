@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createElement, createRef } from 'react'
 import { renderHook, act, waitFor } from '@testing-library/react'
+import { reviewLines } from '@/utils/importReview'
 import { useBillImport } from './useBillImport'
 import { ToastContext } from '@/components/ui/toast-context'
 import { bulkImportTransactions } from '@/db'
@@ -80,7 +81,7 @@ function setup() {
   const fileInputRef = createRef<HTMLInputElement>()
   const wrapper = (props: { children?: React.ReactNode }) =>
     createElement(ToastContext.Provider, { value: { showToast } }, props.children)
-  const utils = renderHook(() => useBillImport({ llmConfig: undefined, fileInputRef }), { wrapper })
+  const utils = renderHook(() => useBillImport({ llmConfig: undefined, fileInputRef, review: async draft => reviewLines(draft.rows, []) }), { wrapper })
   return { ...utils, showToast, fileInputRef }
 }
 
@@ -97,7 +98,7 @@ describe('useBillImport', () => {
     const showToast = vi.fn()
     const fileInputRef = createRef<HTMLInputElement>()
     fileInputRef.current = input
-    const { result } = renderHook(() => useBillImport({ llmConfig: undefined, fileInputRef }), {
+    const { result } = renderHook(() => useBillImport({ llmConfig: undefined, fileInputRef, review: async draft => reviewLines(draft.rows, []) }), {
       wrapper: (p: { children?: React.ReactNode }) =>
         createElement(ToastContext.Provider, { value: { showToast } }, p.children),
     })
@@ -164,7 +165,7 @@ describe('useBillImport', () => {
     expect(r.result.current.isImporting).toBe(false)
     expect(r.result.current.importProgress).toBe('')
     expect(r.result.current.importResult).toMatchObject({
-      sourceName: '支付宝', imported: 2, skipped: 1, filtered: 1,
+      sourceName: '支付宝', imported: 2, skipped: 1, filtered: 0,
     })
   })
 

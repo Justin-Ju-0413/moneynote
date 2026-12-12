@@ -35,7 +35,7 @@ describe('parseBillFile', () => {
     const unknown = ['foo,bar,baz', '1,2,3'].join('\n')
     await expect(
       parseBillFile(csvFile('unknown.csv', unknown), { onLearnRequest: async () => null }),
-    ).rejects.toThrow('无法识别账单格式')
+    ).rejects.toMatchObject({ name: 'AbortError' })
   })
 
   it('空文件抛「文件为空」', async () => {
@@ -64,7 +64,7 @@ describe('parseBillFile', () => {
       onLearnRequest: async () => template,
     })
     expect(result.matchType).toBe('none')
-    expect(result.rows).toHaveLength(1)
-    expect(result.rows[0].fields['金额']).toBe('12.50')
+    expect(result.rows).toHaveLength(0)
+    expect(result.issues).toMatchObject([{ reason: 'unknown_direction', amount: '12.5', location: '第 2 行' }])
   })
 })

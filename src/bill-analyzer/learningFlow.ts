@@ -151,7 +151,7 @@ export function contextToTemplate(
     headerRowIndex: ctx.fingerprint.headerRowIndex,
     columnMappings: ctx.columnMappings,
     filterRules: ctx.filterRules,
-    buildClassifyTextFrom: ctx.buildClassifyTextFrom,
+    buildClassifyTextFrom: inferClassifyTextColumns(ctx.columnMappings),
     importCount: 0,
     lastUsedAt: 0,
     createdAt: Date.now(),
@@ -160,6 +160,12 @@ export function contextToTemplate(
 }
 
 // ── 内部工具函数 ──
+
+export function remapColumns(ctx: LearningContext, roles: (ColumnRole | null)[]) {
+  const samples = ctx.grid.slice(ctx.fingerprint.headerRowIndex + 1, ctx.fingerprint.headerRowIndex + 31)
+    .map(row => row.map(cell => String(cell ?? '').trim()))
+  return generateColumnMappings(ctx.headers, ctx.rawHeaders, roles, ctx.columnTypes, samples)
+}
 
 function generateColumnMappings(
   headers: string[],

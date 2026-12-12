@@ -1,5 +1,5 @@
 import type { Transaction, BillTemplate } from '@/db/types'
-import type { RawBillRow } from './import'
+import type { RawBillRow, RowIssue } from './import'
 import { SOURCE_LABELS } from './import'
 import type { LLMConfig } from '@/llm/types'
 import { classifyWithChain } from '@/nlp/matchChain'
@@ -13,6 +13,8 @@ import * as log from '@/utils/log'
 export type ImportTransaction = Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>
 
 export interface ClassifyResult {
+  issues?: RowIssue[]
+  locations?: string[]
   transactions: ImportTransaction[]
   skippedCount: number
   skipReasons: Record<string, number>
@@ -57,6 +59,8 @@ export async function classifyBillRows(
   options: { llmEnabled: boolean; llmConfig?: LLMConfig; onProgress?: (p: ClassifyProgress) => void; template?: BillTemplate }
 ): Promise<ClassifyResult> {
   const transactions: ImportTransaction[] = []
+  const issues: RowIssue[] = []
+  const locations: string[] = []
   const skipReasons: Record<string, number> = {}
   let skippedCount = 0
   let llmUsedCount = 0
@@ -78,7 +82,8 @@ export async function classifyBillRows(
 
     // 过滤检查
     const skip = shouldSkipRow(row, options.template)
-    if (skip) {
+    if (skip && skip !== 'refund') {
+      issues.push({ location: row.location || `第 ${i + 1} 行`, original: Object.values(row.fields).join(' · '), reason: skip || '字段无效', filtered: !!skip, date: row.fields['交易时间'] || '', amount: row.fields['金额'] || '', type: '', note: row.fields['商品说明'] || '' })
       skippedCount++
       skipReasons[skip] = (skipReasons[skip] || 0) + 1
       continue
@@ -87,6 +92,7 @@ export async function classifyBillRows(
     // 字段映射
     const tx = mapRowToTransaction(row, options.template)
     if (!tx) {
+      issues.push({ location: row.location || `第 ${i + 1} 行`, original: Object.values(row.fields).join(' · '), reason: skip || '字段无效', filtered: !!skip, date: row.fields['交易时间'] || '', amount: row.fields['金额'] || '', type: '', note: row.fields['商品说明'] || '' })
       skippedCount++
       skipReasons['invalid'] = (skipReasons['invalid'] || 0) + 1
       continue
@@ -116,6 +122,7 @@ export async function classifyBillRows(
       }
     }
 
+    locations.push(row.location || `第 ${i + 1} 行`)
     transactions.push(tx)
   }
 
@@ -192,7 +199,7 @@ export async function classifyBillRows(
     }
   }
 
-  return { transactions, skippedCount, skipReasons, llmUsedCount, llmFailedCount, cacheHitCount, learningCount, llmErrorDetail }
+  return { locations, issues, transactions, skippedCount, skipReasons, llmUsedCount, llmFailedCount, cacheHitCount, learningCount, llmErrorDetail }
 }
 
 // 过滤规则（有模板时已由 parser 过滤，仅做兜底）

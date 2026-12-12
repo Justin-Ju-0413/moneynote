@@ -6,7 +6,7 @@ import { matchTemplate, updateTemplateUsage } from '@/bill-analyzer/templateMatc
 import { parseWithTemplate } from '@/bill-analyzer/universalParser'
 import { analyzeUnknownFile } from '@/bill-analyzer/learningFlow'
 
-export type BillSource = 'alipay' | 'wechat' | 'pingan'
+export type BillSource = string
 
 // 来源名称映射（用于 UI 显示）
 export const SOURCE_LABELS: Record<BillSource, string> = {
@@ -15,7 +15,19 @@ export const SOURCE_LABELS: Record<BillSource, string> = {
   pingan: '平安银行',
 }
 
+export interface RowIssue {
+  location: string
+  original: string
+  reason: string
+  date: string
+  amount: string
+  type: string
+  note: string
+  filtered?: boolean
+}
+
 export interface RawBillRow {
+  location?: string
   source: BillSource
   fields: Record<string, string>
 }
@@ -25,6 +37,7 @@ export interface ParseResult {
   rows: RawBillRow[]
   totalRows: number
   templateId?: number
+  issues?: RowIssue[]
   matchType?: 'exact' | 'fuzzy' | 'builtin' | 'none'
 }
 
@@ -64,6 +77,7 @@ export async function parseBillFile(file: File, options?: ParseOptions): Promise
     return {
       source: result.source as BillSource,
       rows: result.rows,
+      issues: result.issues,
       totalRows: result.totalRows,
       templateId: match.template.id,
       matchType: match.matchType,
@@ -75,16 +89,16 @@ export async function parseBillFile(file: File, options?: ParseOptions): Promise
     const ctx = await analyzeUnknownFile(file, { llmConfig: options.llmConfig })
     const template = await options.onLearnRequest(ctx)
 
-    if (template) {
-      const result = await parseWithTemplate(file, template as BillTemplate)
+    if (!template) throw new DOMException('已取消', 'AbortError')
+    const result = await parseWithTemplate(file, template)
       return {
         source: result.source as BillSource,
         rows: result.rows,
+        issues: result.issues,
         totalRows: result.totalRows,
         templateId: template.id,
         matchType: 'none',
       }
-    }
   }
 
   // 5c. 无回调或用户取消学习 -> 不再静默走旧解析器兜底,明确报错

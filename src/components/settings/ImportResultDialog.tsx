@@ -8,6 +8,7 @@ export interface ImportResultDetail {
   sourceName: string
   imported: number
   skipped: number
+  receipt?: { location: string; status: string }[]
   filtered: number
   classifyResult: ClassifyResult
 }
@@ -44,7 +45,8 @@ export function ImportResultDialog({ result, onClose }: ImportResultDialogProps)
         const cr = result.classifyResult
         return (
           <div className="space-y-5">
-            {/* 基础统计 */}
+            {result.receipt && <details><summary>逐行回执（用户跳过 {result.receipt.filter(r => r.status === '用户跳过').length} 笔）</summary>
+              {result.receipt.map((r, i) => <p key={i}>{r.location} · {r.status}</p>)}</details>}
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-button border border-primary-200/50 p-3">
                 <p className="text-[11px] text-text-muted mb-1">来源</p>

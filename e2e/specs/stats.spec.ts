@@ -17,10 +17,11 @@ test.describe('统计页', () => {
     await page.goto('/settings')
     await page.getByRole('tab', { name: '数据', exact: true }).click()
     await page.getByText('导入账单', { exact: true }).waitFor()
-    await page.locator('input[type="file"][accept=".csv,.xlsx"]').setInputFiles('public/sample-data.csv')
+    await page.getByLabel('选择账单文件').setInputFiles('public/sample-data.csv')
 
     await page.getByRole('dialog', { name: '确认列映射' }).waitFor()
-    await page.getByRole('button', { name: '确认并导入' }).click()
+    await page.getByRole('button', { name: '下一步：核对账单' }).click()
+    await page.getByRole('button', { name: '确认入账' }).click()
     await page.getByText(/导入完成，新增 3 笔/).waitFor({ timeout: 15_000 })
 
     // 统计页：月周期（默认即月，此处显式点击锁定口径），翻回 2026 年 7 月查看导入数据

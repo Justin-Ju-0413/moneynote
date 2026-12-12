@@ -16,7 +16,7 @@ npm run dev -- --host 127.0.0.1
 ```
 
 1. Open the local address printed in your terminal. Choose **Settings (设置) → Data (数据) → Import bill (导入账单)** and select [public/sample-data.csv](public/sample-data.csv) from your checkout.
-2. On the first import, **Confirm column mapping (确认列映射)** shows a breakfast expense of ¥18.50, a subway expense of ¥6.00 and freelance income of ¥500.00. Choose **Confirm and import (确认并导入)**. An empty ledger shows **3 added (新增), 0 duplicates skipped (跳过重复)**.
+2. On the first import, **Confirm column mapping (确认列映射)** shows a breakfast expense of ¥18.50, a subway expense of ¥6.00 and freelance income of ¥500.00. Choose **Review bill (下一步：核对账单)**, then **Confirm entries (确认入账)**. An empty ledger shows **3 added (新增), 0 duplicates skipped (跳过重复)**.
 3. Open **History (明细)** to check the three July 2026 entries. Import the same file again to see **0 added, 3 duplicates skipped**. To check the monthly totals, select July 2026 in **Stats (统计)**. The sample contains ¥24.50 in expenses and ¥500.00 in income.
 
 ![Monthly statistics showing expenses, income and balance above a spending breakdown by category and date](docs/screenshots/stats.png)
@@ -26,7 +26,7 @@ npm run dev -- --host 127.0.0.1
 ## Record, import and review
 
 - **Record an expense.** In **Entry (记账)**, type `打车 15 元` (“taxi, ¥15”). Check the amount and category on the confirmation card, then confirm to save. Simple entries use local parsing when online AI is off. Online chat also supports queries, edits and deletions. Edits and deletions require confirmation. [Chat implementation](src/hooks/useChat.ts)
-- **Review duplicates.** Import Alipay CSV, WeChat Pay XLSX or Ping An Bank XLSX files. The importer automatically skips entries with a matching date, amount and note. For similar entries, open **History → Duplicate review (明细 → 查重审核)**. Choose to keep A and delete B (保留A删B), keep B and delete A (保留B删A), or ignore the pair (忽略). [Import logic](src/db/index.ts) · [Duplicate review](src/pages/HistoryPage.tsx)
+- **Review duplicates.** Import Alipay CSV, WeChat Pay XLSX or Ping An Bank XLSX files. The importer automatically skips entries with a matching date, amount, direction and note. For similar entries, open **History → Duplicate review (明细 → 查重审核)**. Choose to keep A and delete B (保留A删B), keep B and delete A (保留B删A), or ignore the pair (忽略). [Import logic](src/db/index.ts) · [Duplicate review](src/pages/HistoryPage.tsx)
 - **Read the ledger.** **Stats (统计)** shows income, expenses and category trends. **Budget (预算)** tracks budget usage. The **AI** workspace offers audits, categorization, duplicate suggestions and monthly summaries. It uses local rules without a key. You choose whether to apply or ignore category and merge suggestions. [AI workspace](src/pages/AIWorkspacePage.tsx)
 
 ## Storage and optional AI requests
@@ -39,7 +39,7 @@ Online AI is off by default. Once you enable it and configure a provider, endpoi
 |---|---|
 | Online chat | Up to 10 recent chat messages, spending and category totals, and up to 20 recent transactions with fields including dates, amounts, categories and original notes. Chat sends these texts directly. [Chat payload](src/llm/chatPrompt.ts) |
 | Audits and batch categorization | An audit sends transaction IDs, dates, times, amounts, income/expense types, categories and notes for the selected scope. With privacy mode on, matching phone numbers, long numeric identifiers, email addresses and names with titles are masked in audit notes and batch categorization text. [Task implementation](src/llm/service.ts) · [Masking rules](src/llm/redact.ts) |
-| AI column detection for an unfamiliar bill format | If local inference cannot identify a date or amount column and online AI is available, the request can include headers, inferred column roles and up to five sample rows of cell values. [Detection flow](src/bill-analyzer/learningFlow.ts) · [Mapping payload](src/llm/mappingPrompt.ts) |
+| Bill import | Spreadsheets are mapped and classified locally. |
 
 ## Run and develop
 
