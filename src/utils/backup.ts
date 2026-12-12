@@ -7,7 +7,7 @@ import type { BackupRecord, ImportBatch } from '@/db/types'
 const BACKUP_TABLES = [
   'transactions', 'budgets', 'settings', 'categories',
   'billTemplates', 'aiSuggestions', 'dedupStrategies', 'dedupRecords',
-  'learningRules', 'importBatches',
+  'learningRules', 'importBatches', 'reviewDecisions', 'refundLinks', 'monthClosures',
 ] as const
 
 const MAX_AUTO_BACKUPS = 10
@@ -129,6 +129,21 @@ export function parseBackupFile(text: string): BackupPayload {
   for (const batch of data.tables.importBatches ?? []) {
     if (!validBatch(batch)) throw new Error('备份中有无效导入回执')
   }
+  const index = new Map(data.tables.transactions.map((tx: import('@/db/types').Transaction) => [tx.id,tx] as const))
+  const used = new Map<number,number>()
+  for (const l of data.tables.refundLinks ?? []) {
+    const r = index.get(l.refundId) as import('@/db/types').Transaction | undefined
+    const x = index.get(l.expenseId) as import('@/db/types').Transaction | undefined
+    const total = (used.get(l.expenseId) ?? 0) + l.amountCents
+    if (!r || !x || r.type !== 'income' || x.type !== 'expense' || r.date < x.date ||
+        !Number.isSafeInteger(l.amountCents) || l.amountCents <= 0 || Math.round(r.amount*100) !== l.amountCents ||
+        total > Math.round(x.amount*100)) throw new Error('备份中有无效退款关联')
+    used.set(l.expenseId,total)
+  }
+  for (const d of data.tables.reviewDecisions ?? []) {
+    if (!d.key || typeof d.key !== 'string' || typeof d.signature !== 'string' ||
+        !/^\d{4}-(0[1-9]|1[0-2])$/.test(d.month)) throw new Error('备份中有无效核对记录')
+  }
   return data
 }
 
@@ -139,9 +154,15 @@ export async function restoreBackupPayload(text: string): Promise<void> {
     await db.transaction('rw', [...BACKUP_TABLES.map(name => db.table(name)), db.importDrafts], async () => {
       // Drafts are device-local. Invalidate stale editors even when restoring a legacy backup.
       await db.importDrafts.toCollection().modify(draft => { draft.revision++ })
+      for (const table of ['reviewDecisions','refundLinks','monthClosures','dedupRecords','aiSuggestions'] as const) {
+        if (!payload.tables[table]) await db.table(table).clear()
+      }
       if (!payload.tables.importBatches) {
         await db.importBatches.clear()
-        for (const tx of payload.tables.transactions) delete (tx as { importBatchId?: string }).importBatchId
+        for (const tx of payload.tables.transactions) {
+          delete (tx as { importBatchId?: string }).importBatchId
+          delete (tx as { sourceKey?: string }).sourceKey
+        }
       }
       for (const name of BACKUP_TABLES) {
         const rows = payload.tables[name]
@@ -173,7 +194,7 @@ export async function initAutoBackup(): Promise<void> {
   const setting = await db.settings.get('backup.auto')
   autoEnabled = setting?.value !== false
 
-  for (const name of ['transactions', 'budgets'] as const) {
+  for (const name of ['transactions', 'budgets', 'refundLinks', 'reviewDecisions', 'monthClosures'] as const) {
     const table = (db as unknown as { table: (n: string) => { hook: (e: string, fn: () => void) => unknown } }).table(name)
     table.hook('creating', scheduleAutoBackup)
     table.hook('updating', scheduleAutoBackup)

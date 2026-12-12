@@ -11,7 +11,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { CategoryIcon } from '@/components/ui/CategoryIcon'
 import { useToast } from '@/components/ui/toast-context'
 import { useCategories } from '@/hooks/useCategories'
-import { getTransactionsByTypeInRange } from '@/db/repos/transactions'
+import { netRange } from '@/db/repos/refunds'
 import { computeRangeStats, getCategoryMonthlyAverage } from '@/db/repos/stats'
 import { db } from '@/db'
 import { Lightbulb } from 'lucide-react'
@@ -34,7 +34,7 @@ export function BudgetPage() {
   const budgets = useLiveQuery(() => db.budgets.toArray(), [])
   const { expenseCategories, getInfo } = useCategories()
   const month = useLiveQuery(async () => computeRangeStats(
-    await getTransactionsByTypeInRange('expense', start, end),
+    await netRange(start, end),
   ), [start, end])
   const budgetsList = budgets ?? []
   const totalSpent = month?.totalExpense ?? 0
@@ -95,7 +95,7 @@ export function BudgetPage() {
                 <div
                   className="h-full rounded-full transition-all duration-500"
                   style={{
-                    width: `${Math.min(total.percent, 100)}%`,
+                    width: `${Math.max(0, Math.min(total.percent, 100))}%`,
                     backgroundColor: tierBarColor(totalTier, 'var(--color-primary-600)'),
                   }}
                 />
@@ -161,7 +161,7 @@ export function BudgetPage() {
                         <div
                           className="h-full rounded-full transition-all duration-500"
                           style={{
-                            width: `${Math.min(progress.percent, 100)}%`,
+                            width: `${Math.max(0, Math.min(progress.percent, 100))}%`,
                             backgroundColor: tierBarColor(tier, c.color),
                           }}
                         />

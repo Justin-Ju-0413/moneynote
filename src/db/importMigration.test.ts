@@ -23,7 +23,7 @@ it('从 v14 升级保留原交易、预算、分类、设置、学习规则和�
   const next = new AppDB()
   try {
     await next.open()
-    expect(next.verno).toBe(15)
+    expect(next.verno).toBe(16)
     for (const [table, row] of Object.entries(records)) expect(await next.table(table).toArray()).toEqual([row])
     expect(await next.importBatches.count()).toBe(0)
     expect(await next.importDrafts.count()).toBe(0)

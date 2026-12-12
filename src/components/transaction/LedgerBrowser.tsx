@@ -56,6 +56,7 @@ export function LedgerBrowser({ onEdit, onDedup, pending }: {
   const [params, setParams] = useSearchParams()
   const today = useToday()
   const { expenseCategories, incomeCategories } = useCategories()
+  const net = params.get('basis') === 'net'
   const tab = params.get('type')
   const type = tab === 'income' || tab === 'expense' ? tab : undefined
   const category = params.get('category') || ''
@@ -94,10 +95,10 @@ export function LedgerBrowser({ onEdit, onDedup, pending }: {
   }
 
   const filters = useMemo<TransactionFilters>(() => ({
-    type, category: category || undefined, dateStart: start || undefined, dateEnd: end || undefined,
+    basis: net ? 'net' : 'raw', type, category: category || undefined, dateStart: start || undefined, dateEnd: end || undefined,
     search: applied.search.trim(), amountMin: applied.min ? Number(applied.min) : undefined,
     amountMax: applied.max ? Number(applied.max) : undefined,
-  }), [type, category, start, end, applied])
+  }), [net, type, category, start, end, applied])
 
   const error = start && end && start > end ? '起始日期不能晚于结束日期'
     : Number(input.min) < 0 || Number(input.max) < 0 ? '筛选金额不能为负数'
@@ -142,6 +143,9 @@ export function LedgerBrowser({ onEdit, onDedup, pending }: {
         {start || end ? <span>{start || '不限'} 至 {end || '不限'}</span> : null}
         {!advanced && (input.min || input.max) && <span>¥{input.min || '0'} 至 {input.max || '不限'}</span>}
         {active && <button onClick={reset} className="min-h-8 font-medium text-accent">清除筛选</button>}
+        <button className="text-accent font-medium" onClick={() => change({ basis: net ? '' : 'net' })}>
+          {net ? '净收支 · 切换原始流水' : '原始流水 · 切换净收支'}
+        </button>
         <button onClick={onDedup} className="ml-auto min-h-8 rounded-full border border-primary-300/60 px-3">
           查重审核{pending > 0 && ' · ' + pending}
         </button>
@@ -149,6 +153,6 @@ export function LedgerBrowser({ onEdit, onDedup, pending }: {
     </div>
     {error ? <p role="alert" className="text-sm text-danger">{error}</p>
       : <LedgerResults key={JSON.stringify(filters)} filters={filters}
-          active={!!(type || category || start || end || filters.search || applied.min || applied.max)} onEdit={onEdit} />}
+          active={!!(net || type || category || start || end || filters.search || applied.min || applied.max)} onEdit={onEdit} />}
   </>
 }

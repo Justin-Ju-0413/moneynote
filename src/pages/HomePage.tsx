@@ -1,3 +1,4 @@
+import { netRows } from '@/db/repos/refunds'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -53,7 +54,7 @@ function Actions() {
   const rows = [
     { name: '导入草稿', count: counts.drafts, icon: FileText, kind: 'draft' },
     { name: '疑似重复', count: counts.duplicates, icon: Copy, kind: 'duplicate' },
-    { name: '退款匹配', count: 0, icon: Undo2, kind: 'refund' },
+    { name: '退款匹配', count: counts.refunds, icon: Undo2, kind: 'refund' },
     { name: '分类与异常', count: counts.suggestions, icon: Tags, kind: 'suggestion' },
   ]
   return <section className="review-summary">
@@ -101,9 +102,9 @@ export function HomePage() {
   const { today, month, enter, hidden } = useLedger()
   const { getInfo } = useCategories()
   const [start, end] = monthRange(month+'-01')
-  const snapshot = useLiveQuery(() => db.transaction('r', db.transactions, db.budgets, async () => {
+  const snapshot = useLiveQuery(() => db.transaction('r', db.transactions, db.refundLinks, db.budgets, async () => {
     const [txs, limit] = await Promise.all([getTransactionsByDateRange(start,end), db.budgets.where('[category+period]').equals(['total','monthly']).first()])
-    return { month, stats: computeRangeStats(txs), recent: txs.slice(0,5), limit: limit?.amount ?? 0 }
+    return { month, stats: computeRangeStats(await netRows(txs)), recent: txs.slice(0,5), limit: limit?.amount ?? 0 }
   }), [month])
   const current = today.startsWith(month)
   const fmt = (amount: number) => hidden ? '••••' : money(amount)

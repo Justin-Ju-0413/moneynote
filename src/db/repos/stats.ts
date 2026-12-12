@@ -1,5 +1,5 @@
 import { db } from '@/db'
-import { getTransactionsByTypeInRange } from './transactions'
+import { netRange } from './refunds'
 import dayjs from 'dayjs'
 import { cents } from '@/utils/ledger'
 import type { Transaction } from '@/db/types'
@@ -57,7 +57,7 @@ function pctChange(current: number, base: number): number | null {
 
 /** 区间支出总额（走 [type+date] 索引） */
 export async function getExpenseTotalInRange(start: string, end: string): Promise<number> {
-  const txs = await getTransactionsByTypeInRange('expense', start, end)
+  const txs = (await netRange(start, end)).filter(tx => tx.type === 'expense')
   return sumAmount(txs)
 }
 
@@ -140,17 +140,17 @@ export async function getCategoryMonthlyAverage(
   const start = base.subtract(months, 'month').startOf('month').format('YYYY-MM-DD')
   const end = base.subtract(1, 'month').endOf('month').format('YYYY-MM-DD')
 
-  const txs = await getTransactionsByTypeInRange('expense', start, end)
+  const txs = (await netRange(start, end)).filter(tx => tx.type === 'expense')
   const relevant = categoryId === 'total' ? txs : txs.filter((t) => t.category === categoryId)
 
   // 按月分桶（date 为 'YYYY-MM-DD'，前 7 位即月份），只统计有支出的月份
   const byMonth = new Map<string, number>()
   for (const t of relevant) {
     const month = t.date.slice(0, 7)
-    byMonth.set(month, (byMonth.get(month) ?? 0) + t.amount)
+    byMonth.set(month, (byMonth.get(month) ?? 0) + cents(t.amount))
   }
   const monthTotals = [...byMonth.values()].filter((v) => v > 0)
   if (monthTotals.length === 0) return { average: 0, monthsWithData: 0 }
   const sum = monthTotals.reduce((s, v) => s + v, 0)
-  return { average: sum / monthTotals.length, monthsWithData: monthTotals.length }
+  return { average: sum / 100 / monthTotals.length, monthsWithData: monthTotals.length }
 }

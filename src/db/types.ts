@@ -5,6 +5,7 @@ import type { LLMParseResult, AiSuggestion } from '@/llm/types'
 export interface Transaction {
   id?: number
   importBatchId?: string
+  sourceKey?: string
   amount: number
   category: string
   date: string // "YYYY-MM-DD"
@@ -233,6 +234,7 @@ export interface SavedDraft {
 }
 
 export interface ReceiptLine {
+  sourceKey?: string
   location: string
   status: Exclude<ReviewLine['status'], '待核对'>
   transactionId?: number
@@ -242,6 +244,7 @@ export interface ReceiptLine {
 }
 
 export interface ImportBatch {
+  fileHash?: string
   id: string
   sourceName: string
   createdAt: number
@@ -255,7 +258,37 @@ export interface ImportBatch {
   undo?: { at: number; removed: number; changed: number; missing: number }
 }
 
+export interface RefundLink {
+  refundId: number
+  expenseId: number
+  amountCents: number
+  createdAt: number
+}
+
+export interface ReviewDecisionRecord {
+  key: string
+  month: string
+  signature: string
+  action: 'keep' | 'dismiss' | 'merge' | 'category'
+  createdAt: number
+}
+
+export interface MonthClosure {
+  month: string
+  version: number
+  createdAt: number
+  signature: string
+  text: string
+  totals: { expense: number; income: number; refund: number; count: number; pending: number }
+  budgets: Record<string, number>
+  categories: Record<string,string>
+  entries: { id: number; signature: string; date: string; amount: number; category: string; type: Transaction['type'] }[]
+}
+
 export interface AppDBSchema {
+  refundLinks: EntityTable<RefundLink, 'refundId'>
+  reviewDecisions: EntityTable<ReviewDecisionRecord, 'key'>
+  monthClosures: import('dexie').Table<MonthClosure, [string,number]>
   importDrafts: EntityTable<SavedDraft, 'id'>
   importBatches: EntityTable<ImportBatch, 'id'>
   transactions: EntityTable<Transaction, 'id'>

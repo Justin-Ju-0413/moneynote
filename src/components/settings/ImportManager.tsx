@@ -14,7 +14,7 @@ import { ImportResultDialog } from './ImportResultDialog'
 
 const size = 5
 
-function DraftItem({ draft, busy, resume, discard }: {
+export function DraftItem({ draft, busy, resume, discard }: {
   draft: SavedDraft; busy: boolean; resume: () => void; discard: () => void
 }) {
   const pending = useLiveQuery(async () => {
@@ -43,7 +43,7 @@ function Pager({ page, count, change }: { page: number; count: number; change: (
   </div>
 }
 
-export function ImportManager({ busy, onResume }: { busy: boolean; onResume: (draft: SavedDraft) => void }) {
+export function ImportManager({ busy, onResume, historyOnly }: { busy: boolean; historyOnly?: boolean; onResume: (draft: SavedDraft) => void }) {
   const { showToast } = useToast()
   const [target, setTarget] = useState<SavedDraft | null>(null)
   const [opened, setOpened] = useState('')
@@ -67,9 +67,10 @@ export function ImportManager({ busy, onResume }: { busy: boolean; onResume: (dr
     } finally { setTarget(null) }
   }
 
+  if (historyOnly && !count) return <p className="text-text-muted py-6">暂无导入记录</p>
   if (!draftCount && !count) return null
   return <Card>
-    {draftCount > 0 && <div className="mb-4">
+    {!historyOnly && draftCount > 0 && <div className="mb-4">
       <h3 className="flex items-center gap-2 text-sm font-semibold text-heading"><FilePenLine size={16} />导入草稿 · {draftCount}</h3>
       <p className="mb-3 mt-1 text-xs text-text-muted">仅保存在本机，不随备份导出。核对完成并确认后才入账。</p>
       {drafts?.map(draft => <DraftItem key={draft.id} draft={draft} busy={busy}

@@ -1,3 +1,4 @@
+import { RefundLinks } from './RefundMatch'
 import { parseMoney } from '@/utils/ledger'
 import { useState } from 'react'
 import type { Transaction } from '@/db/types'
@@ -135,6 +136,7 @@ export function EditDialog({ transaction, open, onClose, onSave, onDelete }: Edi
           </div>
         </div>
 
+        {transaction && <RefundLinks tx={transaction} />}
         {error && <p role="alert" className="text-danger text-sm">{error}</p>}
         {deleting && <p className="text-danger text-sm">确定删除这笔交易？</p>}
         <div className="flex gap-2 pt-2">

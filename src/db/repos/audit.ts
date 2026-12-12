@@ -8,7 +8,7 @@ import { promptVersionKey } from '@/llm/promptVersion'
 import { recordLearning, matchLearningRule, deleteLearningRule, promoteToKeyword } from '@/nlp/learningRules'
 import { contentKey } from '@/utils/hash'
 
-import { entryFields as fields, removeEntries } from './commands'
+import { assertUnlinked, entryFields as fields, removeEntries } from './commands'
 
 const validity = 7 * 24 * 60 * 60 * 1000
 const stale = '建议已过期或关联交易有变化，请重新分析。'
@@ -35,7 +35,7 @@ function identity(s: AiSuggestion) {
   return JSON.stringify([s.type, s.snapshot, key])
 }
 
-function snapshotOf(rows: Transaction[]) {
+export function snapshotOf(rows: Transaction[]) {
   return contentKey([...rows].sort((a, b) => a.id! - b.id!).map(fields))
 }
 
@@ -83,7 +83,7 @@ export interface CategoryUndo {
 }
 
 export function applyReviewed(suggestion: AiSuggestion) {
-  return db.transaction('rw', [db.transactions, db.categories, db.aiSuggestions, db.learningRules,
+  return db.transaction('rw', [db.refundLinks, db.transactions, db.categories, db.aiSuggestions, db.learningRules,
     db.dedupRecords, db.chatMessages], async (): Promise<CategoryUndo | undefined> => {
     if (suggestion.id === undefined) throw new Error(stale)
     const current = await db.aiSuggestions.get(suggestion.id)
@@ -99,6 +99,7 @@ export function applyReviewed(suggestion: AiSuggestion) {
       const first = rows[0]
       if (current.type === 'category') {
         if ((await db.categories.get(current.result))?.type !== first.type) throw new Error(stale)
+        await assertUnlinked(ids)
         const changed = { ...first, category: current.result, updatedAt: Date.now() }
         await db.transactions.put(changed)
         undo = { transactionId: first.id, previous: first.category, snapshot: await Dexie.waitFor(snapshotOf([changed])) }
@@ -122,10 +123,11 @@ export function applyReviewed(suggestion: AiSuggestion) {
 }
 
 export function undoReviewedCategory(action: CategoryUndo) {
-  return db.transaction('rw', db.transactions, db.categories, db.learningRules, async () => {
+  return db.transaction('rw', db.refundLinks, db.transactions, db.categories, db.learningRules, async () => {
     const tx = await db.transactions.get(action.transactionId)
     if (!tx || await Dexie.waitFor(snapshotOf([tx])) !== action.snapshot ||
         (await db.categories.get(action.previous))?.type !== tx.type) throw new Error(stale)
+    await assertUnlinked([action.transactionId])
     await db.transactions.update(action.transactionId, { category: action.previous, updatedAt: Date.now() })
     if (action.learning) {
       const { before, after } = action.learning

@@ -59,17 +59,19 @@ export function CategoryPieChart({ data, total, previous }: CategoryPieChartProp
     )
   }
 
+  const positive = chartData.filter(row => row.value > 0)
+  const positiveTotal = chartData.some(row => row.value < 0) ? positive.reduce((sum,row) => sum + row.value,0) : total
   const visible = expanded ? chartData : chartData.slice(0, TOP_N)
 
   return (
     <Card>
-      <h3 className="text-xs font-medium text-accent mb-3">分类占比</h3>
+      <h3 className="text-xs font-medium text-accent mb-3">分类占比{positive.length < chartData.length && ' · 仅计正支出'}</h3>
       <div className="flex flex-col md:flex-row items-center md:items-start gap-4">
         <div className="w-32 h-32 md:w-40 md:h-40 lg:w-48 lg:h-48 shrink-0">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
-              <Pie data={chartData} cx="50%" cy="50%" innerRadius="45%" outerRadius="85%" dataKey="value" strokeWidth={0}>
-                {chartData.map((entry, index) => (
+              <Pie data={positive} cx="50%" cy="50%" innerRadius="45%" outerRadius="85%" dataKey="value" strokeWidth={0}>
+                {positive.map((entry, index) => (
                   <Cell key={index} fill={entry.color} />
                 ))}
               </Pie>
@@ -85,9 +87,9 @@ export function CategoryPieChart({ data, total, previous }: CategoryPieChartProp
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
                 <span className="text-[11px] text-text-secondary flex-1 truncate">{item.name}</span>
                 <MoMDelta current={item.value} previous={previous?.[item.id]} />
-                <span className="text-[11px] font-heading tabular-nums text-text">¥{item.value.toFixed(0)}</span>
+                <span className="text-[11px] font-heading tabular-nums text-text">{item.value < 0 ? '净退款 ' : ''}¥{Math.abs(item.value).toFixed(2)}</span>
                 <span className="text-[10px] font-mono text-text-muted w-9 text-right shrink-0">
-                  {total > 0 ? ((item.value / total) * 100).toFixed(0) : 0}%
+                  {positiveTotal > 0 && item.value > 0 ? ((item.value / positiveTotal) * 100).toFixed(0)+'%' : '—'}
                 </span>
               </div>
             ))}

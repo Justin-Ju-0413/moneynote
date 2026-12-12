@@ -25,7 +25,7 @@ export function buildAuditSystemPrompt(task: AuditTask): string {
     categorize: '本次只做分类建议，每笔交易尽量返回一条 category 建议。',
     dedupe: '本次只找疑似重复流水，返回 duplicate 建议，transactionIds 给出重复的各笔 id，不要返回分类。',
     audit: '本次做审计，返回异常 anomaly、重复 duplicate 和必要的 category 建议。',
-    analyzeMonth: '本次做月度摘要，返回 summary 建议，result 写简短结论，reason 写结构化依据。',
+    analyzeMonth: '负数支出是当期已关联退款，按原分类冲减支出，不要再次计为收入。本次做月度摘要，返回 summary 建议，result 写简短结论，reason 写结构化依据。',
   }
   return `${base}${taskText[task]}`
 }
