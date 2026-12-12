@@ -19,7 +19,7 @@ export function PeriodSwitcher({ period, onChange, label, onPrev, onNext }: Peri
             key={p.value}
             className={`px-4 py-2 min-h-9 rounded-full text-xs font-medium transition-colors ${
               period === p.value
-                ? 'bg-primary-600 text-bg shadow-sm'
+                ? 'bg-primary-600 text-on-primary shadow-sm'
                 : 'text-text-muted hover:text-accent'
             }`}
             onClick={() => onChange(p.value)}

@@ -1,4 +1,40 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Locator } from '@playwright/test'
+
+async function checkContrast(control: Locator) {
+  await expect(control).toBeVisible()
+  await expect.poll(() => control.evaluate(el => {
+    function luminance(color: string) {
+      const channels = color.match(/[\d.]+/g)?.map(value => Number(value) / 255) ?? []
+      const [r, g, b] = channels.map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const style = getComputedStyle(el)
+    if (style.backgroundColor === 'rgba(0, 0, 0, 0)') return 0
+    const fg = luminance(style.color)
+    const bg = luminance(style.backgroundColor)
+    return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05)
+  })).toBeGreaterThanOrEqual(4.5)
+}
+
+for (const colorScheme of ['dark', 'light'] as const) {
+  test(colorScheme + ' 主题的导航、快记、筛选和月报主按钮保持清晰', async ({ page }) => {
+    await page.emulateMedia({ colorScheme })
+    await page.goto('/')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
+    await checkContrast(page.locator('aside a[aria-current="page"]'))
+    await page.getByRole('button', { name: '快速记账' }).click()
+    const dialog = page.getByRole('dialog', { name: '快速记账' })
+    await checkContrast(dialog.getByRole('button', { name: '支出', exact: true }))
+    await dialog.getByRole('button', { name: '取消' }).click()
+    await page.getByRole('link', { name: '本月报告' }).click()
+    const download = page.getByRole('button', { name: '导出月报' })
+    await checkContrast(download)
+    await download.hover()
+    await checkContrast(download)
+    await page.getByRole('link', { name: '查看整月明细' }).click()
+    await checkContrast(page.getByRole('button', { name: '本月', exact: true }))
+  })
+}
 
 /** 设置页切到「外观」组并等外观卡渲染 */
 async function openAppearance(page: Page): Promise<void> {

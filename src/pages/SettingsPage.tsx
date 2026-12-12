@@ -98,7 +98,7 @@ function GroupSwitcher({ group, onChange }: { group: SettingsGroup; onChange: (g
               active
                 ? g.key === 'danger'
                   ? 'bg-danger text-white shadow-sm'
-                  : 'bg-primary-600 text-bg shadow-sm'
+                  : 'bg-primary-600 text-on-primary shadow-sm'
                 : 'text-text-muted hover:text-accent'
             }`}
             onClick={() => onChange(g.key)}

@@ -50,7 +50,7 @@ export function ChatInput({ onSend, sending }: Props) {
         onClick={submit}
         disabled={!value.trim() || sending}
         aria-label="发送"
-        className="w-9 h-9 rounded-full flex items-center justify-center bg-primary-600 text-bg hover:bg-primary-700 active:bg-primary-800 disabled:opacity-40 transition-colors shrink-0"
+        className="w-9 h-9 rounded-full flex items-center justify-center bg-primary-600 text-on-primary hover:bg-primary-700 active:bg-primary-800 disabled:opacity-40 transition-colors shrink-0"
       >
         <ArrowUp size={16} strokeWidth={2.25} />
       </button>
