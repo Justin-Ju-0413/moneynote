@@ -1,14 +1,17 @@
 import { useState, useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { getTransactionsByDateRange, getTransactionsByTypeInRange } from '@/db/repos/transactions'
-import { computeRangeStats, getMonthCompareExpense } from '@/db/repos/stats'
+import { db } from '@/db'
+import { getTransactionsByDateRange } from '@/db/repos/transactions'
+import { computeRangeStats, compareExpenses } from '@/db/repos/stats'
 import dayjs from 'dayjs'
 import type { PeriodType } from '@/utils/constants'
-import type { MonthCompareData } from '@/db/repos/stats'
+import { monthRange } from '@/utils/ledger'
 
-export function useStats() {
+export function useStats(initialMonth?: string) {
   const [period, setPeriod] = useState<PeriodType>('month')
-  const [currentDate, setCurrentDate] = useState(dayjs())
+  const [currentDate, setCurrentDate] = useState(() =>
+    initialMonth && initialMonth !== dayjs().format('YYYY-MM') && /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth)
+      ? dayjs(initialMonth + '-01') : dayjs())
 
   const dateRange = useMemo((): [string, string] => {
     switch (period) {
@@ -21,18 +24,7 @@ export function useStats() {
     }
   }, [period, currentDate])
 
-  const transactions = useLiveQuery(
-    async () => {
-      const [start, end] = dateRange
-      return getTransactionsByDateRange(start, end)
-    },
-    [dateRange[0], dateRange[1]],
-    [],
-  )
-
-  const stats = useMemo(() => computeRangeStats(transactions), [transactions])
-
-  // 上期（昨日/上月/去年）支出按分类：分类排行「较上期 ±%」箭头数据源，走 [type+date] 索引
+  // 分类排行与月报共享上一期的日期范围。
   const previousDateRange = useMemo((): [string, string] => {
     switch (period) {
       case 'day': {
@@ -50,38 +42,25 @@ export function useStats() {
     }
   }, [period, currentDate])
 
-  const previousTransactions = useLiveQuery(
-    async () => {
-      const [start, end] = previousDateRange
-      return getTransactionsByTypeInRange('expense', start, end)
-    },
-    [previousDateRange[0], previousDateRange[1]],
-    [],
-  )
+  // Read all compared periods in a single snapshot. On a month change, don't mix
+  // the new date label with an older result while the indexed reads are pending.
+  const key = period + dateRange.join('/')
+  const result = useLiveQuery(() => db.transaction('r', db.transactions, async () => {
+    const [current, previous, lastYear] = await Promise.all([
+      getTransactionsByDateRange(...dateRange),
+      getTransactionsByDateRange(...previousDateRange),
+      period === 'month' ? getTransactionsByDateRange(...monthRange(currentDate.subtract(1, 'year').format('YYYY-MM-DD'))) : [],
+    ])
+    const stats = computeRangeStats(current)
+    const previousStats = computeRangeStats(previous)
+    const monthCompare = period === 'month'
+      ? compareExpenses(stats.totalExpense, previousStats.totalExpense, computeRangeStats(lastYear).totalExpense,
+        previous.length > 0, lastYear.length > 0)
+      : null
+    return { key, stats, previousStats, monthCompare }
+  }), [key])
 
-  const previousByCategory = useMemo(
-    () => computeRangeStats(previousTransactions).byCategory,
-    [previousTransactions],
-  )
-
-  // 月环比/同比（仅月周期查询；其余周期返回 null 不渲染）
-  const monthKey = currentDate.format('YYYY-MM')
-  const monthCompare = useLiveQuery(
-    async (): Promise<MonthCompareData | null> => {
-      if (period !== 'month') return null
-      const m = currentDate.startOf('month')
-      const prev = m.subtract(1, 'month')
-      const lastYear = m.subtract(1, 'year')
-      return getMonthCompareExpense({
-        current: [m.format('YYYY-MM-DD'), m.endOf('month').format('YYYY-MM-DD')],
-        previous: [prev.startOf('month').format('YYYY-MM-DD'), prev.endOf('month').format('YYYY-MM-DD')],
-        lastYear: [lastYear.startOf('month').format('YYYY-MM-DD'), lastYear.endOf('month').format('YYYY-MM-DD')],
-      })
-    },
-    [period, monthKey],
-    null,
-  )
-
+  const selected = result?.key === key ? result : undefined
   const navigateDate = (direction: number) => {
     setCurrentDate(prev => {
       switch (period) {
@@ -105,10 +84,10 @@ export function useStats() {
     setPeriod,
     currentDate,
     dateRange,
-    stats,
-    transactions,
-    previousByCategory,
-    monthCompare,
+    stats: selected?.stats ?? computeRangeStats([]),
+    previousByCategory: selected?.previousStats.byCategory ?? {},
+    previousStats: selected?.previousStats,
+    monthCompare: selected?.monthCompare ?? null,
     navigateDate,
     periodLabel,
   }

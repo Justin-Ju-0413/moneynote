@@ -4,6 +4,7 @@ import type { Transaction } from '@/db/types'
 import { TransactionItem, TRANSACTION_ITEM_HEIGHT } from './TransactionItem'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { formatDate } from '@/utils/format'
+import { cents, yuan } from '@/utils/ledger'
 
 /** 行高常量：分组头 36px / 条目 64px（实测单行备注 + 时间两行内容 < 64px，含触控余量） */
 const HEADER_HEIGHT = 36
@@ -19,7 +20,7 @@ interface TransactionListProps {
 
 /** 扁平化虚拟行：分组头（含当日支出小计）+ 条目（带组内首/末标记，用于拼接卡片边框） */
 type VirtualRow =
-  | { kind: 'header'; key: string; date: string; expenseTotal: number }
+  | { kind: 'header'; key: string; date: string; expenseTotal: number; incomeTotal: number }
   | { kind: 'item'; key: string; tx: Transaction; first: boolean; last: boolean }
 
 export function TransactionList({ transactions, onItemClick, showDate = true, footer }: TransactionListProps) {
@@ -41,7 +42,8 @@ export function TransactionList({ transactions, onItemClick, showDate = true, fo
           kind: 'header',
           key: `h-${date}`,
           date,
-          expenseTotal: items.reduce((s, t) => s + (t.type === 'expense' ? t.amount : 0), 0),
+          expenseTotal: items.reduce((s, t) => s + (t.type === 'expense' ? cents(t.amount) : 0), 0),
+          incomeTotal: items.reduce((s, t) => s + (t.type === 'income' ? cents(t.amount) : 0), 0),
         })
       }
       items.forEach((tx, i) => {
@@ -92,7 +94,8 @@ export function TransactionList({ transactions, onItemClick, showDate = true, fo
                   <span className="text-[11px] font-medium text-text-muted">{formatDate(row.date)}</span>
                   <div className="flex-1 h-px bg-primary-200/30" />
                   <span className="text-[10px] font-mono tabular-nums text-text-muted">
-                    ¥{row.expenseTotal.toFixed(0)}
+                    {row.incomeTotal > 0 && <span className="mr-2">收 {yuan(row.incomeTotal)}</span>}
+                    {row.expenseTotal > 0 && <>支 {yuan(row.expenseTotal)}</>}
                   </span>
                 </div>
               ) : (

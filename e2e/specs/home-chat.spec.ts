@@ -15,7 +15,7 @@ test.describe('首页聊天记账', () => {
     await page.getByRole('button', { name: '确认记录' }).click()
     await page.getByText('已记录').waitFor()
 
-    await expect(page.getByText('本月支')).toContainText('¥15')
+    await expect(page.getByRole('link', { name: /本月支出/ })).toContainText('¥15.00')
     expect(llm.count()).toBeGreaterThanOrEqual(1)
   })
 
@@ -35,14 +35,14 @@ test.describe('首页聊天记账', () => {
     await page.getByRole('button', { name: '发送' }).click()
     await page.getByRole('button', { name: '确认修改' }).click()
     await page.getByText('已修改').waitFor()
-    await expect(page.getByText('本月支')).toContainText('¥50')
+    await expect(page.getByRole('link', { name: /本月支出/ })).toContainText('¥50.00')
 
     // delete:mock 返回删除卡片
     await page.getByPlaceholder(/和助手聊聊/).fill('删掉刚才那笔')
     await page.getByRole('button', { name: '发送' }).click()
     await page.getByRole('button', { name: '确认删除' }).click()
     await page.getByText('已删除').waitFor()
-    await expect(page.getByText('本月支')).toContainText('¥0')
+    await expect(page.getByRole('link', { name: /本月支出/ })).toContainText('¥0.00')
     expect(llm.count()).toBeGreaterThanOrEqual(3)
   })
 })

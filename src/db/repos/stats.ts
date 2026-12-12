@@ -1,6 +1,7 @@
 import { db } from '@/db'
 import { getTransactionsByTypeInRange } from './transactions'
 import dayjs from 'dayjs'
+import { cents } from '@/utils/ledger'
 import type { Transaction } from '@/db/types'
 
 // 统计纯函数（C1）：从 hook useMemo 提取，可单测；聚合口径与历史实现一致。
@@ -19,41 +20,33 @@ export interface RangeStats {
 
 /** 区间统计（原 useStats useMemo 逻辑） */
 export function computeRangeStats(txs: Transaction[]): RangeStats {
-  const expenses = txs.filter((t) => t.type === 'expense')
-  const incomes = txs.filter((t) => t.type === 'income')
-  const totalExpense = expenses.reduce((sum, t) => sum + t.amount, 0)
-  const totalIncome = incomes.reduce((sum, t) => sum + t.amount, 0)
-
-  const byCategory = expenses.reduce<Record<string, number>>((acc, t) => {
-    acc[t.category] = (acc[t.category] || 0) + t.amount
-    return acc
-  }, {})
-
-  const byCategoryIncome = incomes.reduce<Record<string, number>>((acc, t) => {
-    acc[t.category] = (acc[t.category] || 0) + t.amount
-    return acc
-  }, {})
-
-  const byDate = expenses.reduce<Record<string, number>>((acc, t) => {
-    acc[t.date] = (acc[t.date] || 0) + t.amount
-    return acc
-  }, {})
-
-  return {
-    totalExpense,
-    totalIncome,
-    netIncome: totalIncome - totalExpense,
-    byCategory,
-    byCategoryIncome,
-    byDate,
-    count: expenses.length,
-    incomeCount: incomes.length,
+  let expenses = 0
+  let incomes = 0
+  let count = 0
+  const byCategory: Record<string, number> = {}
+  const byCategoryIncome: Record<string, number> = {}
+  const byDate: Record<string, number> = {}
+  const add = (bucket: Record<string, number>, key: string, amount: number) => {
+    bucket[key] = (cents(bucket[key] ?? 0) + amount) / 100
   }
+  for (const tx of txs) {
+    const value = cents(tx.amount)
+    if (tx.type === 'expense') {
+      expenses += value
+      count++
+      add(byCategory, tx.category, value)
+      add(byDate, tx.date, value)
+    } else {
+      incomes += value
+      add(byCategoryIncome, tx.category, value)
+    }
+  }
+  return { totalExpense: expenses / 100, totalIncome: incomes / 100, netIncome: (incomes - expenses) / 100,
+    byCategory, byCategoryIncome, byDate, count, incomeCount: txs.length - count }
 }
 
-/** 金额求和 */
 export function sumAmount(txs: Transaction[]): number {
-  return txs.reduce((sum, t) => sum + t.amount, 0)
+  return txs.reduce((sum, t) => sum + cents(t.amount), 0) / 100
 }
 
 /** 变化率（%）：基数为 0 或负时无法计算，返回 null（调用方隐藏标注） */
@@ -109,6 +102,11 @@ export async function getMonthCompareExpense(ranges: {
     hasAnyTransactionInRange(ranges.previous[0], ranges.previous[1]),
     hasAnyTransactionInRange(ranges.lastYear[0], ranges.lastYear[1]),
   ])
+  return compareExpenses(current, previous, lastYear, hasPreviousData, hasLastYearData)
+}
+
+export function compareExpenses(current: number, previous: number, lastYear: number,
+  hasPreviousData: boolean, hasLastYearData: boolean): MonthCompareData {
   return {
     current,
     previous,

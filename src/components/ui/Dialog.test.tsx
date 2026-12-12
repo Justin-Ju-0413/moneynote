@@ -3,25 +3,6 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Dialog } from './Dialog'
 
-// mock framer-motion：动画属性剥离为纯 div、AnimatePresence 直接渲染 children，
-// 让「open 渲染/关闭卸载」与焦点管理（Esc/Tab 圈定/焦点归还）可确定性断言。
-vi.mock('framer-motion', async () => {
-  const React = await import('react')
-  const MotionDiv = (props: Record<string, unknown>) => {
-    const {
-      initial: _initial,
-      animate: _animate,
-      exit: _exit,
-      transition: _transition,
-      ...rest
-    } = props
-    return React.createElement('div', rest)
-  }
-  const AnimatePresence = (props: { children?: React.ReactNode }) =>
-    React.createElement(React.Fragment, null, props.children)
-  return { motion: { div: MotionDiv }, AnimatePresence }
-})
-
 function renderDialog(open: boolean, onClose: () => void) {
   return render(
     <Dialog open={open} onClose={onClose} title="测试标题">
@@ -70,9 +51,10 @@ describe('Dialog', () => {
   it('点击遮罩触发 onClose', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
-    // 渲染片段第一个子元素是遮罩（fixed inset-0），第二个是面板
     const { container } = renderDialog(true, onClose)
-    const overlay = container.firstElementChild as HTMLElement
+    const panel = screen.getByRole('dialog')
+    expect(container.contains(panel)).toBe(false)
+    const overlay = panel.previousElementSibling as HTMLElement
     expect(overlay.className).toContain('fixed')
     await user.click(overlay)
     expect(onClose).toHaveBeenCalledTimes(1)

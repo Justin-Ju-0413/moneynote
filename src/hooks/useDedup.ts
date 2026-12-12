@@ -7,13 +7,18 @@ import { getAllTransactions } from '@/db/repos/transactions'
 
 // 模糊去重审核 hook
 export function useDedup() {
-  const pendingRecords = (useLiveQuery(
-    () => db.dedupRecords.where('status').equals('PENDING').reverse().sortBy('detectTime'),
-  ) ?? []) as DedupRecord[]
-
-  // 所有交易 id -> Transaction 映射（供 UI 展示重复对）
-  const transactions = (useLiveQuery(() => getAllTransactions()) ?? []) as Transaction[]
-  const txMap = new Map(transactions.map((t) => [t.id as number, t]))
+  // The history page only needs entries with unresolved matches. A complete scan
+  // is reserved for the explicit "重新检测" action below.
+  const review = useLiveQuery(() => db.transaction('r', db.dedupRecords, db.transactions, async () => {
+    const pending = await db.dedupRecords.where('status').equals('PENDING').reverse().sortBy('detectTime')
+    const ids = [...new Set(pending.flatMap(r => [r.entryAId, r.entryBId]))]
+    const txMap = new Map<number, Transaction>()
+    if (ids.length) {
+      const rows = await db.transactions.bulkGet(ids)
+      rows.forEach((tx, i) => { if (tx) txMap.set(ids[i], tx) })
+    }
+    return { txMap, pendingRecords: pending.filter(r => txMap.has(r.entryAId) && txMap.has(r.entryBId)) }
+  }), [])
 
   // 确保默认策略存在
   const ensureDefaultStrategy = useCallback(async () => {
@@ -70,8 +75,8 @@ export function useDedup() {
   }, [])
 
   return {
-    pendingRecords,
-    txMap,
+    pendingRecords: review?.pendingRecords ?? [],
+    txMap: review?.txMap ?? new Map<number, Transaction>(),
     detect,
     handleDuplicate,
     clearPending,
