@@ -33,7 +33,7 @@ export function ImportReviewDialog({ draft, config, onFinish }: {
   const existing = useLiveQuery(async () => ({ dates, rows: await existingForRows(dates) }), [dates])
   const lines = useMemo(() => reviewLines(rows, existing?.rows ?? []), [rows, existing])
   function reason(line: ReviewLine) {
-    if (line.transaction && byId.get(line.transaction.category)?.type !== line.transaction.type) return 'category'
+    if (byId.size && line.transaction && byId.get(line.transaction.category)?.type !== line.transaction.type) return 'category'
     return line.status === '待核对' ? line.row.reason || (line.comparison ? 'similar' : 'invalid') : ''
   }
   const pending = lines.filter(line => reason(line))

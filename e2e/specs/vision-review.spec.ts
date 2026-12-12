@@ -27,6 +27,7 @@ test('在线识别只发送已选页，失败后保留用户修改', async ({ pa
   await dialog.getByRole('button', { name: '稍后继续' }).click()
   await expect(dialog).toHaveCount(0)
   await page.getByRole('button', { name: '继续核对' }).click()
+  await expect(dialog.getByLabel('交易说明')).toHaveCount(1)
   await expect(dialog.getByLabel('交易说明')).toHaveValue('保留我的修正')
   await expect(dialog.locator('img')).toHaveCount(0)
   await dialog.getByLabel('重新选择原文件').setInputFiles('e2e/fixtures/bills/mixed.pdf')

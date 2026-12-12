@@ -155,6 +155,8 @@ describe('useBillImport', () => {
     let sending: Promise<void> | undefined
     act(() => { sending = r.result.current.onFileSelected(fileEvent(makeFile())) })
     await waitFor(() => expect(r.result.current.importProgress).toBe('解析文件...'))
+    // File hashing and draft lookup run before the parser installs its deferred promise.
+    await waitFor(() => expect(parseBillFileMock).toHaveBeenCalledTimes(1))
     expect(r.result.current.isImporting).toBe(true)
 
     await act(async () => { releaseParse(parseResult()) })
