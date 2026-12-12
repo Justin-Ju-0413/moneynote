@@ -1,13 +1,14 @@
 import type { LLMConfig, LLMParseResult, AuditTask, AiSuggestion } from './types'
 import { buildMessages, parseLLMResponse, buildBatchMessages, parseBatchResponse } from './prompt'
 import type { BatchClassifyItem } from './prompt'
-import { buildAuditSystemPrompt, parseAuditSuggestions } from './auditPrompt'
+import { buildAuditSystemPrompt, parseAuditResult } from './auditPrompt'
 import { buildChatMessages, parseChatIntent } from './chatPrompt'
 import type { ChatContext, ChatIntentResult } from './chatPrompt'
 import { maybeRedact } from './redact'
 import { runTask, type TaskContext, type TaskDescriptor } from './task'
 import type { Transaction } from '@/db/types'
 import { matchCategory } from '@/nlp/categoryMatcher'
+import { batchFormat, auditFormat } from './structured'
 
 export interface CallResult {
   result: LLMParseResult | null
@@ -28,8 +29,9 @@ const parseTask: TaskDescriptor<string, LLMParseResult> = {
 const batchTask: TaskDescriptor<string[], (BatchClassifyItem | null)[]> = {
   name: 'batchClassify',
   buildMessages: (items, ctx) => buildBatchMessages(items.map((item) => maybeRedact(item, ctx.privacyMode))),
-  chatOptions: { maxTokens: 512, timeout: 15000 },
+  chatOptions: { maxTokens: 1024, timeout: 15000, responseFormat: batchFormat },
   parse: (content, items) => parseBatchResponse(content, items.length),
+  validate: results => results.some(Boolean),
 }
 
 // ── 公共 API ──
@@ -94,6 +96,8 @@ export function redactTransaction(transaction: Transaction, privacyMode: boolean
 
 export interface AuditResult {
   suggestions: AiSuggestion[]
+  fallbackUsed: boolean
+  rejected: number
   error?: string
 }
 
@@ -105,25 +109,21 @@ interface AuditInput {
 }
 
 // 审计任务:audit / categorize / dedupe / analyzeMonth
-const auditTask: TaskDescriptor<AuditInput, AiSuggestion[]> = {
+const auditTask: TaskDescriptor<AuditInput, { suggestions: AiSuggestion[]; rejected: number }> = {
   name: 'audit',
-  onEmpty: 'parse', // 空 content(json_object 模式偶发)交 parse 当 '{}' 处理
-  chatOptions: { maxTokens: 4000, timeout: 20000, responseFormat: 'json_object' },
+  onEmpty: 'parse', // 区分空响应和明确返回的空建议列表
+  chatOptions: { maxTokens: 4000, timeout: 20000, responseFormat: auditFormat },
   buildMessages: (input, ctx) => {
     const privacyMode = input.options.privacyMode ?? ctx.config.privacyMode ?? true
-    const batchSize = input.options.batchSize ?? ctx.config.batchSize ?? 120
-    const payload = input.transactions
-      .slice(0, Math.max(1, batchSize))
-      .map((t) => redactTransaction(t, privacyMode))
+    const payload = input.transactions.map((t) => redactTransaction(t, privacyMode))
     return [
       { role: 'system', content: buildAuditSystemPrompt(input.task) },
       { role: 'user', content: JSON.stringify({ transactions: payload }) },
     ]
   },
-  parse: (content, input) => parseAuditSuggestions(content || '{}', input.task),
-  validate: (suggestions) => suggestions.length > 0,
-  // 出错/空/零建议 -> 回退本地启发式
-  fallback: (input) => heuristicSuggestions(input.transactions, input.task),
+  parse: (content, input) => parseAuditResult(content, input.task, input.transactions),
+  // A valid empty list is a successful audit. Only failed requests or unreadable replies use local rules.
+  fallback: input => ({ suggestions: heuristicSuggestions(input.transactions, input.task), rejected: 0 }),
 }
 
 // 运行 AI 审计任务：audit / categorize / dedupe / analyzeMonth
@@ -135,8 +135,13 @@ export async function runLLMAudit(
   options: { privacyMode?: boolean; batchSize?: number; onProgress?: (delta: string) => void } = {},
 ): Promise<AuditResult> {
   const ctx: TaskContext = { config, privacyMode: options.privacyMode ?? config.privacyMode ?? true }
-  const r = await runTask(auditTask, { transactions, task, options }, ctx, options.onProgress)
-  return { suggestions: r.result ?? heuristicSuggestions(transactions, task), error: r.error }
+  const size = options.batchSize ?? config.batchSize ?? 120
+  const scope = transactions.slice(0, Number.isSafeInteger(size) && size > 0 ? size : 120)
+  if (!config.enabled || !config.apiKey || !config.endpoint || !config.model) {
+    return { suggestions: heuristicSuggestions(scope, task), fallbackUsed: true, rejected: 0 }
+  }
+  const r = await runTask(auditTask, { transactions: scope, task, options }, ctx, options.onProgress)
+  return { suggestions: r.result?.suggestions ?? [], rejected: r.result?.rejected ?? 0, error: r.error, fallbackUsed: !!r.fallbackUsed }
 }
 
 // ── 聊天记账(ChatGPT 式对话):单次 LLM 调用返回结构化意图 ──
@@ -188,7 +193,7 @@ export function heuristicSuggestions(transactions: Transaction[], task: AuditTas
           transactionIds: [t.id],
           result: matched.category,
           confidence: 0.68,
-          reason: `基于备注关键词的本地规则建议（命中“${matched.matchedKeyword}”），未调用外部 API。`,
+          reason: `基于备注关键词的本地规则建议（命中“${matched.matchedKeyword}”），由本地规则生成。`,
           status: 'pending',
           createdAt: now,
         })
@@ -251,11 +256,11 @@ export function heuristicSuggestions(transactions: Transaction[], task: AuditTas
       transactionIds: transactions.slice(0, 20).filter((t) => t.id !== undefined).map((t) => t.id as number),
       result: `支出 ¥${expense.toFixed(2)}，收入 ¥${income.toFixed(2)}`,
       confidence: 0.62,
-      reason: '基于当前筛选流水的本地汇总，未调用外部 API。',
+      reason: '基于当前筛选流水的本地汇总。',
       status: 'pending',
       createdAt: now,
     })
   }
 
-  return suggestions
+  return suggestions.map(s => ({ ...s, source: 'local' }))
 }

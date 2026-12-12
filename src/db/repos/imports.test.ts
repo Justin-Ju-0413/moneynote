@@ -13,7 +13,7 @@ async function commit(d: SavedDraft) {
   return commitDraft(d.id, d.revision, reviewLines(d.rows, await existingForRows(d.rows)))
 }
 beforeEach(async () => {
-  for (const table of [db.transactions, db.importDrafts, db.importBatches, db.dedupRecords, db.aiSuggestions, db.chatMessages, db.backups]) {
+  for (const table of [db.transactions, db.importDrafts, db.importBatches, db.dedupRecords, db.aiSuggestions, db.chatMessages, db.backups, db.learningRules]) {
     await table.clear()
   }
 })
@@ -73,13 +73,26 @@ it('预览后新增同笔交易或仍有待核对行，拒绝提交并保留草�
   expect(await db.transactions.count()).toBe(1)
 })
 
-it('回执写入失败，新增的交易全部回滚且可重试', async () => {
-  const draft = await start()
+it('回执写入失败，交易和显式勾选的学习规则一起回滚且可重试', async () => {
+  const draft = await start([{ ...base, rememberCategory: true, note: '示例小铺' }])
+  expect(await db.learningRules.count()).toBe(0)
   const spy = vi.spyOn(db.importBatches, 'add').mockRejectedValueOnce(new Error('quota'))
   try { await expect(commit(draft)).rejects.toThrow('quota') } finally { spy.mockRestore() }
   expect(await db.transactions.count()).toBe(0)
   expect(await db.importDrafts.get(draft.id)).toBeDefined()
+  expect(await db.learningRules.count()).toBe(0)
   expect((await commit(draft)).imported).toBe(1)
+  expect((await db.learningRules.toArray())[0]).toMatchObject({ merchant: '示例小铺', source: 'manual' })
+})
+
+it('未勾选、跳过、重复和冲突的行不产生学习规则', async () => {
+  const remember = { ...base, rememberCategory: true }
+  await commit(await start([base, remember, { ...remember, note: '跳过', decision: 'skip' }]))
+  expect(await db.learningRules.count()).toBe(0)
+  const conflict = await start([{ ...remember, amount: '10' }, { ...remember, amount: '20', category: 'shopping' }])
+  await expect(commit(conflict)).rejects.toThrow('记忆分类')
+  expect(await db.learningRules.count()).toBe(0)
+  expect(await db.transactions.count()).toBe(1)
 })
 
 it('预览变化后拒绝撤销，修订时间或内容任一改变都保留，删除记录不恢复', async () => {

@@ -2,7 +2,10 @@ import type { Transaction, BillTemplate } from '@/db/types'
 import type { RawBillRow, RowIssue } from './import'
 import { SOURCE_LABELS } from './import'
 import type { LLMConfig } from '@/llm/types'
-import { classifyWithChain } from '@/nlp/matchChain'
+import { loadClassifier } from '@/nlp/matchChain'
+import { validCategoriesFor } from '@/llm/types'
+import { normalizeEndpoint } from '@/llm/client'
+import { contentKey } from './hash'
 import { recordLearning } from '@/nlp/learningRules'
 import { callLLMBatch } from '@/llm/service'
 import { promptVersionKey } from '@/llm/promptVersion'
@@ -36,9 +39,14 @@ const CACHE_TTL_MS = 90 * 24 * 60 * 60 * 1000 // 90 天
 
 // ── 缓存辅助函数 ──
 
+export async function classificationKey(config: LLMConfig, type: ImportTransaction['type'], text: string) {
+  return promptVersionKey(await contentKey([normalizeEndpoint(config.endpoint), config.model,
+    config.privacyMode !== false, config.outputMode ?? 'auto', type, text]), 'batch')
+}
+
 async function lookupCache(merchant: string): Promise<{ category: string; confidence: number } | null> {
   try {
-    const entry = await db.classificationCache.get(promptVersionKey(merchant, 'batch'))
+    const entry = await db.classificationCache.get(merchant)
     if (entry && Date.now() - entry.updatedAt < CACHE_TTL_MS) {
       return { category: entry.category, confidence: entry.confidence }
     }
@@ -48,7 +56,7 @@ async function lookupCache(merchant: string): Promise<{ category: string; confid
 
 async function writeCache(merchant: string, category: string, confidence: number): Promise<void> {
   try {
-    await db.classificationCache.put({ merchant: promptVersionKey(merchant, 'batch'), category, confidence, updatedAt: Date.now() })
+    await db.classificationCache.put({ merchant, category, confidence, updatedAt: Date.now() })
   } catch (err) { log.warn('分类缓存写入失败', err) }
 }
 
@@ -69,9 +77,9 @@ export async function classifyBillRows(
   let learningCount = 0
   let llmErrorDetail: string | undefined
 
-  // ── 阶段 1: 本地分类（支付宝映射 + 关键词匹配）──
-  // 记录需要 LLM 分类的项：{ index, classifyText }
-  const needsLLM: Array<{ index: number; classifyText: string }> = []
+  const classify = await loadClassifier()
+  type Pending = { indices: number[]; text: string; type: ImportTransaction['type'] }
+  const needsLLM = new Map<string, Pending>()
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
@@ -100,25 +108,20 @@ export async function classifyBillRows(
 
     const classifyText = buildClassifyText(row, options.template)
 
-    // 第一级：模板 sourceCategoryMap（来源方自带分类标签 → 内部分类，数据驱动，C6 单一真源）
-    // 通用化：columnIndex → columnMappings 查 normalizedHeader → row.fields[header]（修复原死代码按列索引取值恒 undefined）
+    // Explicit personal corrections take priority over a statement's default mapping.
+    const match = await classify(classifyText, tx.type, tx.note)
     const scm = options.template?.sourceCategoryMap
-    if (scm && tx.category === 'other') {
-      const header = options.template?.columnMappings.find((m) => m.columnIndex === scm.columnIndex)?.normalizedHeader
-      const catVal = header ? row.fields[header] : ''
-      if (catVal && scm.mapping[catVal]) {
-        tx.category = scm.mapping[catVal]
-      }
-    }
-
-    // 第二级：匹配链（学习规则 → 关键词自定义+内置；低置信度 → 标记需要 LLM）
-    // 注：rule 命中恒为 high（matchChain 契约），confidence 非 low 即采用，无需再判 rule
-    if (tx.category === 'other') {
-      const chainResult = await classifyWithChain(classifyText, tx.type)
-      if (chainResult.confidence !== 'low') {
-        tx.category = chainResult.category
-      } else {
-        needsLLM.push({ index: transactions.length, classifyText })
+    const header = scm && options.template?.columnMappings.find(m => m.columnIndex === scm.columnIndex)?.normalizedHeader
+    const mapped = scm && header ? scm.mapping[row.fields[header]] : undefined
+    if (match.rule?.source === 'manual') tx.category = match.category
+    else if (mapped && mapped !== 'other' && validCategoriesFor(tx.type).includes(mapped)) tx.category = mapped
+    else {
+      tx.category = match.category
+      if (match.confidence === 'low' && classifyText.trim()) {
+        const key = JSON.stringify([tx.type, classifyText])
+        const item = needsLLM.get(key) ?? { indices: [], text: classifyText, type: tx.type }
+        item.indices.push(transactions.length)
+        needsLLM.set(key, item)
       }
     }
 
@@ -126,77 +129,42 @@ export async function classifyBillRows(
     transactions.push(tx)
   }
 
-  // ── 阶段 2: 批量 LLM 分类（含缓存查询）──
-  if (needsLLM.length > 0 && options.llmEnabled && options.llmConfig) {
-    // 2a: 查缓存，将命中的直接应用
-    const uncachedItems: Array<{ index: number; classifyText: string }> = []
-
-    for (const item of needsLLM) {
-      const cached = await lookupCache(item.classifyText)
-      if (cached && cached.confidence >= 0.7) {
-        transactions[item.index].category = cached.category
-        cacheHitCount++
-      } else {
-        uncachedItems.push(item)
-      }
+  const config = options.llmConfig
+  if (needsLLM.size && options.llmEnabled && config?.enabled) {
+    const uncached: (Pending & { key: string })[] = []
+    for (const item of needsLLM.values()) {
+      const key = await classificationKey(config, item.type, item.text)
+      const cached = await lookupCache(key)
+      if (cached && cached.confidence >= 0.7 && cached.confidence <= 1 && validCategoriesFor(item.type).includes(cached.category)) {
+        for (const i of item.indices) transactions[i].category = cached.category
+        cacheHitCount += item.indices.length
+      } else uncached.push({ ...item, key })
     }
-
-    // 2b: 未命中缓存的 → 按 BATCH_SIZE 分组批量调用 LLM（C2-a 并发池，结果按下标回写）
-    if (uncachedItems.length > 0) {
-      if (options.onProgress) {
-        options.onProgress({ phase: 'llm_batch', current: 0, total: uncachedItems.length })
-      }
-
-      const batches: Array<{ items: Array<{ index: number; classifyText: string }> }> = []
-      for (let batchStart = 0; batchStart < uncachedItems.length; batchStart += BATCH_SIZE) {
-        batches.push({ items: uncachedItems.slice(batchStart, batchStart + BATCH_SIZE) })
-      }
-
-      let done = 0
-      await runPool(batches, LLM_CONCURRENCY, async (batch) => {
-        const texts = batch.items.map(b => b.classifyText)
-
+    const batches = Array.from({ length: Math.ceil(uncached.length / BATCH_SIZE) },
+      (_, i) => uncached.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE))
+    let done = 0
+    if (batches.length) options.onProgress?.({ phase: 'llm_batch', current: 0, total: uncached.length })
+    await runPool(batches, LLM_CONCURRENCY, async batch => {
+      const texts = batch.map(item => item.type + ' ' + item.text)
+      const result = await callLLMBatch(config, texts, config.privacyMode ?? true)
+      if (result.error) llmErrorDetail = result.error
+      for (const [index, item] of batch.entries()) {
+        const r = result.results[index]
+        if (!r || r.confidence < 0.7 || !validCategoriesFor(item.type).includes(r.category)) {
+          llmFailedCount += item.indices.length
+          continue
+        }
+        for (const i of item.indices) transactions[i].category = r.category
+        llmUsedCount += item.indices.length
+        await writeCache(item.key, r.category, r.confidence)
         try {
-          const batchResult = await callLLMBatch(options.llmConfig!, texts)
-
-          if (batchResult.error) {
-            llmErrorDetail = batchResult.error
-            llmFailedCount += batch.items.length
-          } else {
-            for (let j = 0; j < batch.items.length; j++) {
-              const r = batchResult.results[j]
-              const item = batch.items[j]
-              if (r && r.confidence >= 0.7) {
-                transactions[item.index].category = r.category
-                llmUsedCount++
-                // 写入缓存
-                await writeCache(item.classifyText, r.category, r.confidence)
-                // LLM 高置信度结果沉淀为学习规则（失败仅告警，不得让整批计为失败）
-                try {
-                  await recordLearning(item.classifyText, r.category, 'llm', r.confidence)
-                  learningCount++
-                } catch (err) {
-                  log.warn('学习规则写入失败（账单导入）', err)
-                }
-              } else {
-                llmFailedCount++
-              }
-            }
-          }
-        } catch {
-          llmFailedCount += batch.items.length
-        }
-
-        done++
-        if (options.onProgress) {
-          options.onProgress({
-            phase: 'llm_batch',
-            current: Math.min(done * BATCH_SIZE, uncachedItems.length),
-            total: uncachedItems.length,
-          })
-        }
-      })
-    }
+          await recordLearning(item.text, r.category, 'llm', r.confidence)
+          learningCount++
+        } catch (err) { log.warn('学习规则写入失败（账单导入）', err) }
+      }
+      done += batch.length
+      options.onProgress?.({ phase: 'llm_batch', current: done, total: uncached.length })
+    })
   }
 
   return { locations, issues, transactions, skippedCount, skipReasons, llmUsedCount, llmFailedCount, cacheHitCount, learningCount, llmErrorDetail }

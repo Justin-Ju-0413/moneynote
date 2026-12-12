@@ -8,6 +8,7 @@ export interface LLMConfig {
   temperature: number
   timeout: number
   privacyMode?: boolean // AI 工作台/批量分类请求是否脱敏（默认 true）
+  outputMode?: 'auto' | 'json_object' | 'text'
   batchSize?: number // AI 工作台单次审计条数（默认 120）
 }
 
@@ -46,6 +47,8 @@ export type SuggestionStatus = 'pending' | 'accepted' | 'dismissed'
 // AI 建议（既是 LLM 返回形状，也是 Dexie 持久化实体）
 export interface AiSuggestion {
   id?: number
+  source?: 'model' | 'local'
+  snapshot?: string
   task: AuditTask
   type: SuggestionType
   transactionIds: number[] // 关联的 Transaction id（MoneyNote 主键为 number）

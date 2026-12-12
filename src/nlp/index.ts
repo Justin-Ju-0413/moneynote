@@ -1,4 +1,5 @@
 import type { ParsedTransaction } from '@/db/types'
+import dayjs from 'dayjs'
 import type { LLMParseResult } from '@/llm/types'
 import { normalize } from './normalizer'
 import { extractAmount } from './amountExtractor'
@@ -11,7 +12,7 @@ const INCOME_KEYWORDS = [
   '工资', '薪水', '薪资', '收入', '报销', '红包', '奖金', '兼职',
   '分红', '利息', '津贴', '补贴', '退休金', '养老金', '中奖', '收益',
   '酬劳', '报酬', '稿费', '佣金', '抚恤金', '抚养费', '租金收入',
-  'salary', 'wage', 'income', 'bonus', 'refund',
+  '退款', '退回', '返还', 'salary', 'wage', 'income', 'bonus', 'refund',
 ]
 
 function detectIncome(text: string): boolean {
@@ -26,7 +27,7 @@ export async function parseInput(rawInput: string): Promise<ParsedTransaction> {
       amountConfidence: 'low',
       category: 'other',
       categoryConfidence: 'low',
-      date: new Date().toISOString().split('T')[0],
+      date: dayjs().format('YYYY-MM-DD'),
       time: null,
       note: '',
       rawInput,

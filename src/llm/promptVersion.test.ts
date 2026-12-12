@@ -7,7 +7,7 @@ describe('promptVersionKey', () => {
     expect(promptVersionKey('审计', 'audit')).toBe(`审计::v${PROMPT_VERSIONS.audit}`)
   })
 
-  it('与 versionedKey 语义一致（当前各任务版本均为 1）', () => {
+  it('与 versionedKey 语义一致', () => {
     expect(promptVersionKey('x', 'batch')).toBe(versionedKey('x', PROMPT_VERSIONS.batch))
     expect(promptVersionKey('x', 'audit')).toBe(versionedKey('x', PROMPT_VERSIONS.audit))
   })

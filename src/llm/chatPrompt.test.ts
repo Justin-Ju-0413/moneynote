@@ -27,6 +27,13 @@ const tx = (over: Partial<Transaction> = {}): Transaction => ({
 })
 
 describe('parseChatIntent', () => {
+  it('拒绝带多余字符或不满一分的金额，拒绝无效日期和时间', () => {
+    const transaction = { amount: '50元xyz', time: '99:99' }
+    expect(parseChatIntent(JSON.stringify({ intent: 'record', transaction }))?.transaction)
+      .toMatchObject({ amount: null, time: null })
+    const changes = { amount: '0.001', date: '2026-02-30', time: '24:09' }
+    expect(parseChatIntent(JSON.stringify({ intent: 'modify', changes, txId: 2 }))?.changes).toBeUndefined()
+  })
   it('record: 提取交易字段', () => {
     const raw = JSON.stringify({
       intent: 'record',

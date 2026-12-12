@@ -128,10 +128,18 @@ describe('runLLMAudit', () => {
     expect(error).toBeUndefined()
   })
 
-  it('LLM 返回零建议时回退启发式', async () => {
+  it('格式损坏时使用本地建议并明确标记来源', async () => {
+    reset = __setLLMTransport(contentFetch('bad response'))
+    const result = await runLLMAudit(config, [tx()], 'audit')
+    expect(result.fallbackUsed).toBe(true)
+    expect(result.suggestions[0]).toMatchObject({ type: 'anomaly', source: 'local' })
+  })
+
+  it('有效空结果保留零建议，不生成额外记录', async () => {
     reset = __setLLMTransport(contentFetch('{"suggestions":[]}'))
-    const { suggestions, error } = await runLLMAudit(config, [tx()], 'audit')
-    expect(suggestions.some((s) => s.type === 'anomaly')).toBe(true)
-    expect(error).toBeUndefined()
+    const result = await runLLMAudit(config, [tx()], 'audit')
+    expect(result.suggestions).toEqual([])
+    expect(result.fallbackUsed).toBe(false)
+    expect(result.error).toBeUndefined()
   })
 })

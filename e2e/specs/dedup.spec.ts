@@ -23,14 +23,19 @@ test.describe('智能查重', () => {
     // 智能查重:mock 返回 duplicate 建议(取 payload 前两个 id)
     await page.goto('/ai-workspace')
     await page.getByText('智能查重').waitFor()
-    // config 从 IndexedDB 异步加载,点击前等「已连接 AI」出现,否则 runTask 会因 config 未就绪静默返回
-    await page.getByText('已连接 AI').waitFor()
+    // config 从 IndexedDB 异步加载,点击前等「已配置在线 AI」出现,否则 runTask 会因 config 未就绪静默返回
+    await page.getByText('已配置在线 AI').waitFor()
     await page.getByText('智能查重').click()
 
     await page.getByText(/新增 1 条建议/).waitFor({ timeout: 15_000 })
     await page.getByText('疑似重复').waitFor()
 
     await page.getByRole('button', { name: '合并去重' }).click()
+    const confirm = page.getByRole('dialog', { name: '确认合并重复交易' })
+    await expect(confirm.getByText(/保留 #.*咖啡/)).toBeVisible()
+    await confirm.getByRole('button', { name: '取消' }).click()
+    await page.getByRole('button', { name: '合并去重' }).click()
+    await confirm.getByRole('button', { name: '确认合并', exact: true }).click()
     await page.getByText('已应用建议').waitFor()
 
     // 合并后删除后续笔,明细只剩「咖啡」

@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import 'fake-indexeddb/auto'
 import { db } from '@/db'
-import { classifyBillRows } from './billClassifier'
+import { classificationKey, classifyBillRows } from './billClassifier'
 import { recordLearning, matchLearningRule } from '@/nlp/learningRules'
 import { __setLLMTransport } from '@/llm/client'
-import { promptVersionKey, PROMPT_VERSIONS } from '@/llm/promptVersion'
+import { PROMPT_VERSIONS } from '@/llm/promptVersion'
 import type { LLMConfig } from '@/llm/types'
 
 beforeEach(async () => {
@@ -108,12 +108,40 @@ describe('classificationCache prompt 版本化', () => {
     expect(entries[0].merchant).toContain(`::v${PROMPT_VERSIONS.batch}`)
   })
 
+  it('同商户同方向只分类一次，反向单独校验，错分不写缓存或学习规则', async () => {
+    const [expense] = llmNeedingRow('xyz测试门店')
+    const income = { ...expense, fields: { ...expense.fields, '收/支': '收入' } }
+    const seen: string[] = []
+    reset = __setLLMTransport(async (_, init) => {
+      seen.push(JSON.parse(String(init?.body)).messages[1].content)
+      return Response.json({ choices: [{ message: { content: JSON.stringify({ items: [
+        { index: 2, category: 'shopping', confidence: 1 }, { index: 1, category: 'education', confidence: .9 },
+      ] }) } }] })
+    })
+    const result = await classifyBillRows([expense, expense, income], { llmEnabled: true, llmConfig })
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toContain('以下 2 条')
+    expect(result.transactions.map(t => t.category)).toEqual(['education', 'education', 'income_other'])
+    expect(result).toMatchObject({ llmUsedCount: 2, llmFailedCount: 1, learningCount: 1 })
+    expect(await db.classificationCache.count()).toBe(1)
+    expect(await db.learningRules.count()).toBe(1)
+  })
+
+  it('人工修正比来源模板优先', async () => {
+    await recordLearning('餐饮美食', 'shopping', 'manual')
+    const [row] = llmNeedingRow('zzz')
+    row.fields['交易分类'] = '餐饮美食'
+    const template = scmTemplate({ columnIndex: 1, mapping: { '餐饮美食': 'food' } })
+    const result = await classifyBillRows([row], { llmEnabled: false, template })
+    expect(result.transactions[0].category).toBe('shopping')
+  })
+
   it('同版本键命中缓存：不调 LLM', async () => {
     const merchant = 'zzz神秘未知商户'
     // classifyText = `${商品说明} ${交易对方}`（alipay 拼接格式）
     const classifyText = `${merchant} ${merchant}`
     await db.classificationCache.put({
-      merchant: promptVersionKey(classifyText, 'batch'),
+      merchant: await classificationKey(llmConfig, 'expense', classifyText),
       category: 'food', confidence: 0.9, updatedAt: Date.now(),
     })
     let called = false

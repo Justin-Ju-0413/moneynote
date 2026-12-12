@@ -45,7 +45,11 @@ Use HTTPS or localhost so Web Crypto can verify file and transaction contents. U
 
 Transactions, budgets and chat history live in the current browser or desktop container’s IndexedDB. The web and desktop apps have separate ledgers. **CSV and transaction JSON exports contain ledger entries only.** For recovery, create and export a snapshot under **Settings → Data → Data backup (数据备份)**. Snapshots include batch receipts. Drafts stay on the current device and require a new review after a restore. Clearing site data affects the ledger, drafts and snapshots. Save a separate copy of your backup. [Data model](src/db/schema.ts) · [Security policy](SECURITY.md)
 
-Online AI is off by default. Once you enable it and configure a provider, endpoint, model and key under **Settings → AI (设置 → AI 智能)**, using an online feature sends a request to that provider. MoneyNote encrypts the API key locally with AES-GCM. The content sent depends on the feature.
+Online AI is off by default. In **Settings → AI (设置 → AI 智能)**, enabling the switch and saving or testing the configuration activates the provider. Changing endpoints clears the key field. Turning the switch off persists immediately and requests cancellation of active calls. Credentials remain encrypted on the device. Data already received by a provider cannot be recalled.
+
+- **Output formats.** Batch classification and audit start with strict JSON Schema by default. An explicit format rejection allows a retry with a JSON object and then without a format parameter. You can select the starting mode. Automatic detection lasts 30 minutes in the current page for each endpoint and model. Authentication errors, rate limits and timeouts do not trigger format retries.
+- **Review.** The workspace identifies local and model suggestions and reuses results for up to seven days. Duplicate suggestions stay out of the queue. Check which entries will be kept or removed before confirming a merge. Rerun the analysis if the transactions changed or an older suggestion lacks verification data.
+- **Learning.** Opt in for individual rows during import review. Only newly committed entries teach a rule. Search or remove rules under Settings → AI → Learning rules (学习规则). Income and expense rules are separate. Undoing a batch does not remove separately requested rules.
 
 | Action | What the provider can receive |
 |---|---|
@@ -70,4 +74,4 @@ Unit tests use a simulated IndexedDB. Browser tests mock model responses. Submit
 
 ## Releases and license
 
-The development tree contains the **v1.12.0 candidate**. GitHub Releases lists published versions. [v1.7.0 release](https://github.com/Justin-Ju-0413/moneynote/releases/tag/v1.7.0) · [Latest release](https://github.com/Justin-Ju-0413/moneynote/releases/latest) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [MIT license](LICENSE)
+The development tree contains the **v1.13.0 candidate**. GitHub Releases lists published versions. [v1.7.0 release](https://github.com/Justin-Ju-0413/moneynote/releases/tag/v1.7.0) · [Latest release](https://github.com/Justin-Ju-0413/moneynote/releases/latest) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [MIT license](LICENSE)

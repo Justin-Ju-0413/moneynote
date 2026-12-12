@@ -11,9 +11,8 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/toast-context'
 import { useAIWorkspace } from '@/hooks/useAIWorkspace'
-import { useLLMSettings } from '@/hooks/useLLMSettings'
+import { undoReviewedCategory } from '@/db/repos/audit'
 import { db } from '@/db'
-import { getAllTransactions } from '@/db/repos/transactions'
 import type { Transaction } from '@/db/types'
 import { useCategories } from '@/hooks/useCategories'
 import { formatAmountSigned } from '@/utils/format'
@@ -41,13 +40,13 @@ const tint = (color: string) => `color-mix(in srgb, ${color} 10%, transparent)`
 
 export function AIWorkspacePage() {
   const { showToast } = useToast()
-  const { saveConfig } = useLLMSettings()
   const {
     pendingSuggestions,
     running,
     error,
-    lastCount,
-    cachedHit,
+    notice,
+    ready,
+    saveConfig,
     progress,
     streamingSummary,
     forceRefresh,
@@ -63,16 +62,16 @@ export function AIWorkspacePage() {
     privacyMode,
   } = useAIWorkspace()
 
-  // 条数走 count()；流水 Map 仅在有建议待审核时才全量加载，避免日常打开反序列化整库
   const txCount = useLiveQuery(() => db.transactions.count()) ?? 0
-  const txMap = useLiveQuery(
-    async () => {
-      if (pendingSuggestions.length === 0) return EMPTY_TX_MAP
-      const all = await getAllTransactions()
-      return new Map(all.map((t) => [t.id as number, t]))
-    },
-    [pendingSuggestions.length],
-  ) ?? EMPTY_TX_MAP
+  const linkedIds = [...new Set(pendingSuggestions.flatMap(s => s.transactionIds))].sort((a, b) => a - b).join(',')
+  const txMap = useLiveQuery(async () => {
+    if (!linkedIds) return EMPTY_TX_MAP
+    const map = new Map<number, Transaction>()
+    const rows = await db.transactions.bulkGet(linkedIds.split(',').map(Number))
+    for (const tx of rows) if (tx?.id !== undefined) map.set(tx.id, tx)
+    return map
+  }, [linkedIds]) ?? EMPTY_TX_MAP
+  const [merging, setMerging] = useState<AiSuggestion | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
 
   const handleRun = async (task: AuditTask) => {
@@ -81,18 +80,22 @@ export function AIWorkspacePage() {
   }
 
   const handleApply = async (s: AiSuggestion) => {
-    let oldCategory: string | undefined
-    if (s.type === 'category' && s.transactionIds.length > 0) {
-      oldCategory = (await db.transactions.get(s.transactionIds[0]))?.category
+    try {
+      const undo = await applySuggestion(s)
+      showToast('已应用建议', 'success', undo ? {
+        label: '撤销',
+        onClick: async () => {
+          try {
+            await undoReviewedCategory(undo)
+            showToast('已恢复原分类', 'success')
+          } catch { showToast('记录已变化，无法撤销。请到明细中核对。', 'error') }
+        },
+      } : undefined)
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '未能应用建议', 'error')
+    } finally {
+      setMerging(null)
     }
-    await applySuggestion(s)
-    showToast(
-      '已应用建议',
-      'success',
-      s.type === 'category' && oldCategory
-        ? { label: '撤销', onClick: () => db.transactions.update(s.transactionIds[0], { category: oldCategory, updatedAt: Date.now() }) }
-        : undefined,
-    )
   }
 
   const handleDismiss = async (id: number) => {
@@ -112,8 +115,12 @@ export function AIWorkspacePage() {
   }
 
   const handlePrivacyToggle = async () => {
-    await saveConfig({ privacyMode: !privacyMode })
-    showToast(privacyMode ? '已关闭脱敏' : '已开启脱敏', 'info')
+    try {
+      await saveConfig({ privacyMode: !privacyMode })
+      showToast(privacyMode ? '已关闭脱敏' : '已开启脱敏', 'info')
+    } catch {
+      showToast('脱敏设置未保存，请重试', 'error')
+    }
   }
 
   return (
@@ -122,26 +129,35 @@ export function AIWorkspacePage() {
       <div className="px-5 space-y-5 md:px-8 md:space-y-6 lg:px-10 lg:space-y-8">
         {/* 任务区 */}
         <Card>
-          <div className="flex items-center justify-between mb-4">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-medium text-accent">任务</h3>
-              <p className="text-[10px] text-text-muted mt-1">
-                {hasApiKey ? `已连接 AI · 共 ${txCount} 笔流水` : '未配置 AI · 将使用本地规则回退'}
+              <p className="mt-1 text-xs text-text-muted">
+                {!ready ? '读取配置中…' : hasApiKey ? `已配置在线 AI · 共 ${txCount} 笔流水` : `本地模式 · 共 ${txCount} 笔流水`}
               </p>
             </div>
-            <Toggle
-              checked={privacyMode}
-              onChange={handlePrivacyToggle}
-              label="发送前脱敏"
-              title="发送给 AI 前脱敏手机号/订单号/身份证等"
-            />
+            <div className="flex items-center gap-2">
+              <span className={privacyMode ? 'text-xs text-text-secondary' : 'text-xs text-warning'}>
+                {privacyMode ? '发送前脱敏' : '脱敏已关闭'}
+              </span>
+              <Toggle
+                checked={privacyMode}
+                disabled={!ready || running}
+                onChange={handlePrivacyToggle}
+                label="发送前脱敏"
+                title="对发送的备注遮盖手机号、长号码等信息"
+              />
+            </div>
           </div>
 
+          {hasApiKey && <p className="mb-3 text-xs leading-relaxed text-text-muted">
+            {privacyMode ? '在线分析会发送流水信息，备注中的手机号和长号码等会被遮盖。' : '在线分析会将流水和原始备注发送到已配置的服务商。'}
+          </p>}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             {TASKS.map((t) => (
               <button
                 key={t.task}
-                disabled={running || txCount === 0}
+                disabled={!ready || running || txCount === 0}
                 onClick={() => handleRun(t.task)}
                 aria-label={t.label}
                 className={`flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition-colors ${
@@ -164,10 +180,12 @@ export function AIWorkspacePage() {
           </div>
 
           {/* 月度摘要的月份选择 */}
-          <div className="flex items-center gap-2 mt-3">
+          <div className="flex flex-wrap items-center gap-2 mt-3">
             <label className="text-[11px] text-text-muted">摘要月份</label>
             <input
               type="month"
+              aria-label="摘要月份"
+              disabled={running}
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
               className="px-2 py-1 border border-primary-300/50 text-xs bg-transparent text-text outline-none"
@@ -177,7 +195,7 @@ export function AIWorkspacePage() {
 
           {running && (
             <p className="text-[10px] text-accent mt-3 animate-pulse">
-              AI 分析中…{progress ? ` (${progress.current}/${progress.total})` : ''}
+              {hasApiKey ? '分析中…' : '本地分析中…'}{progress ? ` (${progress.current}/${progress.total})` : ''}
             </p>
           )}
           {/* 月度摘要流式呈现:AI 增量输出渐进显示,完成后定稿为下方摘要建议卡 */}
@@ -193,21 +211,18 @@ export function AIWorkspacePage() {
           {error && (
             <p className="text-[10px] text-danger mt-3">提示：{error}</p>
           )}
-          {!running && lastCount > 0 && (
-            <p className={`text-[10px] mt-3 ${cachedHit ? 'text-primary-500' : 'text-success'}`}>
-              {cachedHit ? `命中缓存，新增 ${lastCount} 条建议（未消耗 API）` : `新增 ${lastCount} 条建议，请在下方审核。`}
-            </p>
-          )}
+          {!running && notice && <p role="status" className="mt-3 text-xs text-accent">{notice}</p>}
 
           {/* 强制刷新开关 */}
           <label className="flex items-center gap-2 mt-3 cursor-pointer select-none">
             <input
               type="checkbox"
-              checked={forceRefresh}
+              checked={forceRefresh && hasApiKey}
+              disabled={running || !hasApiKey}
               onChange={(e) => setForceRefresh(e.target.checked)}
               className="accent-primary-600"
             />
-            <span className="text-[10px] text-text-muted">强制刷新（忽略缓存，重新调用 AI）</span>
+            <span className="text-xs text-text-muted">{hasApiKey ? '强制刷新（忽略缓存，重新调用 AI）' : '本地模式不会调用在线模型'}</span>
           </label>
         </Card>
 
@@ -219,10 +234,10 @@ export function AIWorkspacePage() {
             </h3>
             {pendingSuggestions.length > 0 && (
               <div className="flex gap-3">
-                <button className="text-[10px] text-text-muted hover:text-accent" onClick={handleCleanupProcessed}>
+                <button disabled={running} className="text-xs text-text-muted hover:text-accent" onClick={handleCleanupProcessed}>
                   清除已处理
                 </button>
-                <button className="text-[10px] text-text-muted hover:text-danger" onClick={handleClear}>
+                <button disabled={running} className="text-xs text-text-muted hover:text-danger" onClick={handleClear}>
                   清空
                 </button>
               </div>
@@ -243,7 +258,7 @@ export function AIWorkspacePage() {
                   key={s.id}
                   suggestion={s}
                   txMap={txMap}
-                  onApply={() => handleApply(s)}
+                  onApply={() => s.type === 'duplicate' ? setMerging(s) : void handleApply(s)}
                   onDismiss={() => s.id !== undefined && handleDismiss(s.id)}
                 />
               ))}
@@ -253,9 +268,23 @@ export function AIWorkspacePage() {
       </div>
 
       <ConfirmDialog
+        open={!!merging}
+        title="确认合并重复交易"
+        message={merging ? merging.transactionIds.map((id, index) => {
+          const tx = txMap.get(id)
+          const label = index === 0 ? '保留' : '删除'
+          return tx ? `${label} #${id} · ${tx.date} ${tx.time ?? ''} · ${formatAmountSigned(tx.amount, tx.type)} · ${tx.note || '无备注'}`
+            : `#${id} 记录已变化，需重新分析`
+        }).join('\n') + '\n将删除同组其余记录，请确认属于同一笔交易。' : ''}
+        confirmText="确认合并"
+        danger
+        onConfirm={() => { if (merging) void handleApply(merging) }}
+        onCancel={() => setMerging(null)}
+      />
+      <ConfirmDialog
         open={confirmClear}
         title="清空建议"
-        message="确定清空所有建议记录吗？"
+        message="清空所有建议和审计缓存？不会删除账本中的交易。"
         confirmText="清空"
         danger
         onConfirm={doClear}
@@ -286,7 +315,7 @@ function SuggestionCard({ suggestion, txMap, onApply, onDismiss }: SuggestionCar
         <div className="flex items-center gap-2">
           <Badge color={meta.color}>{meta.label}</Badge>
           <span className="text-[10px] text-text-muted">
-            置信度 {Math.round(suggestion.confidence * 100)}%
+            {suggestion.source === 'model' ? '在线模型' : suggestion.source === 'local' ? '本地规则' : '旧版建议'} · 置信度 {Math.round(suggestion.confidence * 100)}%
           </span>
         </div>
       </div>
@@ -319,10 +348,11 @@ function SuggestionCard({ suggestion, txMap, onApply, onDismiss }: SuggestionCar
         </div>
       )}
 
-      <p className="text-[10px] text-text-secondary leading-relaxed mb-3">{suggestion.reason}</p>
+      <p className="break-words text-xs text-text-secondary leading-relaxed mb-3">{suggestion.reason}</p>
+      {!suggestion.snapshot && <p className="mb-2 text-xs text-warning">旧建议缺少原交易校验信息，请忽略并重新分析。</p>}
 
       <div className="flex gap-2">
-        <Button size="sm" variant="primary" onClick={onApply} className="flex-1">
+        <Button size="sm" variant="primary" disabled={!suggestion.snapshot} onClick={onApply} className="flex-1">
           {suggestion.type === 'category' ? '应用' : suggestion.type === 'duplicate' ? '合并去重' : '确认'}
         </Button>
         <Button size="sm" variant="ghost" onClick={onDismiss} className="flex-1">

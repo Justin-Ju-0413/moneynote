@@ -1,6 +1,7 @@
 // 聊天记账:system prompt + 上下文注入 + 意图解析
 // 单次 LLM 调用返回结构化意图(record/query/modify/delete/chat),本地执行。复用 P1-2 runTask。
 import dayjs from 'dayjs'
+import { parseMoney } from '@/utils/ledger'
 import type { Transaction, ChatIntent } from '@/db/types'
 import type { LLMParseResult } from './types'
 import { VALID_CATEGORIES, VALID_INCOME_CATEGORIES, ALL_CATEGORIES, validCategoriesFor } from './types'
@@ -111,12 +112,7 @@ export function buildChatMessages(
 // ── 意图解析 ──
 
 function normalizeTransaction(t: Record<string, unknown>): LLMParseResult {
-  let amount: number | null = null
-  if (typeof t.amount === 'number' && t.amount > 0) amount = t.amount
-  else if (typeof t.amount === 'string') {
-    const n = parseFloat(t.amount)
-    if (!isNaN(n) && n > 0) amount = n
-  }
+  const amount = (typeof t.amount === 'number' || typeof t.amount === 'string') ? parseMoney(String(t.amount)) || null : null
   const type = t.type === 'income' ? 'income' : 'expense'
   const validCats = validCategoriesFor(type)
   const category =
@@ -124,27 +120,26 @@ function normalizeTransaction(t: Record<string, unknown>): LLMParseResult {
       ? t.category
       : (type === 'income' ? 'income_other' : 'other')
   let date = dayjs().format('YYYY-MM-DD')
-  if (typeof t.date === 'string' && dayjs(t.date, 'YYYY-MM-DD', true).isValid()) date = t.date
+  if (typeof t.date === 'string' && dayjs(t.date).format('YYYY-MM-DD') === t.date) date = t.date
   let time: string | null = null
-  if (typeof t.time === 'string' && /^\d{2}:\d{2}$/.test(t.time)) time = t.time
+  if (typeof t.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t.time)) time = t.time
   const note = typeof t.note === 'string' ? t.note.trim() : ''
   return { amount, type, category, date, time, note, confidence: 0.8 }
 }
 
 function normalizeChanges(c: Record<string, unknown>): ChatModifyChanges {
   const out: ChatModifyChanges = {}
-  if (typeof c.amount === 'number' && c.amount > 0) out.amount = c.amount
-  else if (typeof c.amount === 'string') {
-    const n = parseFloat(c.amount)
-    if (!isNaN(n) && n > 0) out.amount = n
+  if (typeof c.amount === 'number' || typeof c.amount === 'string') {
+    const amount = parseMoney(String(c.amount))
+    if (amount) out.amount = amount
   }
   if (typeof c.category === 'string' && (ALL_CATEGORIES as readonly string[]).includes(c.category)) {
     out.category = c.category
   }
   if (typeof c.note === 'string') out.note = c.note.trim()
   if (c.type === 'income' || c.type === 'expense') out.type = c.type
-  if (typeof c.date === 'string' && dayjs(c.date, 'YYYY-MM-DD', true).isValid()) out.date = c.date
-  if (typeof c.time === 'string' && /^\d{2}:\d{2}$/.test(c.time)) out.time = c.time
+  if (typeof c.date === 'string' && dayjs(c.date).format('YYYY-MM-DD') === c.date) out.date = c.date
+  if (typeof c.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(c.time)) out.time = c.time
   return out
 }
 
@@ -177,7 +172,7 @@ export function parseChatIntent(raw: string): ChatIntentResult | null {
   if (intent === 'record' && obj.transaction && typeof obj.transaction === 'object') {
     result.transaction = normalizeTransaction(obj.transaction as Record<string, unknown>)
   }
-  if ((intent === 'modify' || intent === 'delete') && typeof obj.txId === 'number') {
+  if ((intent === 'modify' || intent === 'delete') && typeof obj.txId === 'number' && Number.isSafeInteger(obj.txId) && obj.txId > 0) {
     result.txId = obj.txId
   }
   if (intent === 'modify' && obj.changes && typeof obj.changes === 'object') {

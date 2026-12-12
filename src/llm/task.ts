@@ -36,6 +36,7 @@ export interface TaskDescriptor<I, O> {
 
 export interface TaskRunResult<O> {
   result: O | null
+  fallbackUsed?: boolean
   error?: string
   /** token 用量（C3 成本可观测；provider 未返回时为 undefined） */
   usage?: { promptTokens: number; completionTokens: number; totalTokens: number }
@@ -61,7 +62,7 @@ export async function runTask<I, O>(
   if (errorKind) {
     const error = llmErrorMessage(errorKind, errorMessage)
     return task.fallback
-      ? { result: task.fallback(input, ctx), error }
+      ? { result: task.fallback(input, ctx), error, fallbackUsed: true }
       : { result: null, error }
   }
 
@@ -69,7 +70,7 @@ export async function runTask<I, O>(
   const empty = !content
   if (empty && task.onEmpty !== 'parse') {
     return task.fallback
-      ? { result: task.fallback(input, ctx), error: 'empty' }
+      ? { result: task.fallback(input, ctx), error: 'empty', fallbackUsed: true }
       : { result: null, error: 'empty' }
   }
 
@@ -79,7 +80,7 @@ export async function runTask<I, O>(
   if (!ok) {
     // 解析/校验失败的回退不带 error(LLM 有响应但结果不可用,静默降级)
     return task.fallback
-      ? { result: task.fallback(input, ctx) }
+      ? { result: task.fallback(input, ctx), fallbackUsed: true }
       : { result: null, error: empty ? 'empty' : 'parse' }
   }
   return { result: parsed, usage }

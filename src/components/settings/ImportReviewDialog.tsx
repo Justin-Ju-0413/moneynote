@@ -48,7 +48,9 @@ export function ImportReviewDialog({ draft, config, onFinish }: {
   const savingFailed = status !== '已保存至本机' && status !== '保存中…'
 
   function edit(row: ReviewRow, patch: Partial<ReviewRow>) {
-    update(old => old.map(item => item.rowId === row.rowId ? { ...item, decision: undefined, ...patch } : item))
+    const resetRule = patch.note !== undefined || patch.category !== undefined || patch.type !== undefined
+    update(old => old.map(item => item.rowId === row.rowId
+      ? { ...item, decision: undefined, ...(resetRule ? { rememberCategory: false } : {}), ...patch } : item))
   }
 
   async function finish(commit: boolean) {
@@ -128,6 +130,12 @@ export function ImportReviewDialog({ draft, config, onFinish }: {
               {(row.type === 'income' ? incomeCategories : expenseCategories).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
             <input aria-label="交易说明" placeholder="交易说明" className={inputStyle + ' col-span-2'} value={row.note} onChange={e => edit(row, { note: e.target.value })} />
+            {row.note.trim() && row.type && row.category && line.status !== '重复跳过' && row.decision !== 'skip' &&
+              <label className="col-span-2 flex items-center gap-2 py-1 text-xs text-text-secondary">
+                <input type="checkbox" checked={row.rememberCategory === true}
+                  onChange={e => edit(row, { rememberCategory: e.target.checked, decision: row.decision })} />
+                入账时在本机记住此备注的分类
+              </label>}
             <Button size="sm" disabled={!asTransaction(row) || line.status === '重复跳过'} onClick={() => edit(row, { decision: 'keep' })}>保留为新交易</Button>
             <Button size="sm" variant="secondary" onClick={() => edit(row, { decision: row.decision === 'skip' ? undefined : 'skip' })}>
               {row.decision === 'skip' ? '恢复此行' : '跳过此行'}</Button>

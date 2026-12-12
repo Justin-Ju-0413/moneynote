@@ -4,6 +4,11 @@
 
 ---
 
+## 2026-12-13
+
+- [#56](https://github.com/Justin-Ju-0413/moneynote/pull/56) 与 [#57](https://github.com/Justin-Ju-0413/moneynote/pull/57) 已合入，主分支通过 431 个单测和 27 个浏览器测试。
+- v1.13 候选补齐 AI 输出格式兼容、建议目标核验、合并预览、重复结果过滤、学习规则保护和可选的导入分类记忆。模型请求仅使用模拟响应验收，未使用真实账单或真实密钥。见[实施记录](superpowers/plans/2026-12-13-ai-reliability.md)。
+
 ## 2026-12-12
 
 - [#55](https://github.com/Justin-Ju-0413/moneynote/pull/55) 已合入，v1.11 主分支通过 422 个单测和 22 个 Chromium 测试。
