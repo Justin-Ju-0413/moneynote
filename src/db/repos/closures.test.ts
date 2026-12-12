@@ -5,6 +5,7 @@ import { previewClosure, closeMonth } from './closures'
 import { createBackup, restoreBackupPayload } from '@/utils/backup'
 import { deleteTransaction, updateTransaction } from './transactions'
 import { linkRefund } from './refunds'
+import { saveMonthlyBudget } from './daily'
 import { decide, deferDraft } from './review'
 import type { Transaction } from '@/db/types'
 
@@ -43,6 +44,29 @@ it('同一份预览不能重复月结，补录、修改和删除生成差异，�
   expect(v2.version).toBe(2)
   expect((await preview()).versions).toEqual([v2,first])
   expect((await preview()).dirty).toBe(false)
+})
+
+it('只修改当月总预算或分类限额也可重新月结，旧版本冻结且过期预览不能提交', async () => {
+  const current = today.slice(0, 7)
+  const read = () => previewClosure(current, today)
+  await saveMonthlyBudget('total', '320')
+  const first = await closeMonth(current, today, (await read()).basis)
+  await saveMonthlyBudget('total', '320.01')
+  const modified = await read()
+  expect(modified.dirty).toBe(true)
+  expect(modified.changes).toHaveLength(0)
+  await saveMonthlyBudget('food', '100')
+  await expect(closeMonth(current, today, modified.basis)).rejects.toThrow('重新预览')
+  const second = await closeMonth(current, today, (await read()).basis)
+  expect(second.version).toBe(2)
+  expect(second.budgets).toEqual({ total: 32001, food: 10000 })
+  expect((await read()).versions).toEqual([second, first])
+  expect((await read()).dirty).toBe(false)
+  await saveMonthlyBudget('food', '0')
+  expect((await read()).dirty).toBe(true)
+  const historical = await previewClosure(current, '2027-01-01')
+  expect(historical.dirty).toBe(false)
+  expect(historical.draft.budgets).toEqual(second.budgets)
 })
 
 it('跨月退款只改变退款月，未决事项阻止月结，回执和快照可随备份迁移',async()=>{

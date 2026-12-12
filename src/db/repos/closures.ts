@@ -31,6 +31,14 @@ async function prepare(month:string,today:string) {
   const categories = Object.fromEntries(cats.map(c => [c.id,c.name]))
   const budgets = latest && !today.startsWith(month) ? latest.budgets :
     Object.fromEntries(limits.map(b => [b.category,cents(b.amount)]))
+  // Compare effective limits in cents. An unset limit and a disabled limit are equivalent.
+  const budgetChanges = latest && today.startsWith(month)
+    ? [...new Set([...Object.keys(latest.budgets), ...Object.keys(budgets)])].flatMap(category => {
+        const before = latest.budgets[category] ?? 0
+        const after = budgets[category] ?? 0
+        return before === after ? [] : [{ category, before, after }]
+      })
+    : []
   const incoming = await db.refundLinks.bulkGet(raw.map(t=>t.id!))
   const entries = await Dexie.waitFor(Promise.all(projected.map(async(t,i)=>({
     id:t.id!,date:t.date,amount:cents(t.amount),type:t.type,category:t.category,
@@ -58,8 +66,8 @@ async function prepare(month:string,today:string) {
     return [{entry,prior,kind:prior?'修改':'补录'}]
   }) : []
   for (const prior of before.values()) changes.push({entry:prior,prior,kind:'移除'})
-  return { draft, basis, latest, versions, changes, notes:new Map(raw.map(t=>[t.id,t.note])),
-    dirty: !!latest && latest.signature !== signature }
+  return { draft, basis, latest, versions, changes, budgetChanges, notes:new Map(raw.map(t=>[t.id,t.note])),
+    dirty: !!latest && (latest.signature !== signature || budgetChanges.length > 0) }
 }
 
 export function previewClosure(month:string,today:string) {

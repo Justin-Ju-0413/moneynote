@@ -12,6 +12,32 @@ async function add(page:Page, note:string, amount:string) {
   await expect(form).toHaveCount(0)
 }
 
+test('当月只调整预算也会提示重新月结，保存后保留两版月报', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 13, 12))
+  const url = '/review?month=2026-12&tab=close'
+  await page.goto(url)
+  await page.getByRole('button', { name: '确认月结' }).click()
+  await page.getByRole('button', { name: '保存此版本' }).click()
+  await expect(page.getByText('已月结', { exact: true })).toBeVisible()
+  await page.goto('/budget')
+  await page.getByRole('button', { name: '编辑月度总预算' }).click()
+  const form = page.getByRole('dialog', { name: '设置预算' })
+  await form.getByLabel('预算金额').fill('500.25')
+  await form.getByRole('button', { name: '保存' }).click()
+  await expect(page.getByText('预算已保存')).toBeVisible()
+  await page.goto(url)
+  await expect(page.getByText('待重新月结', { exact: true })).toBeVisible()
+  await expect(page.getByText('上次月结后调整了 1 项预算。')).toBeVisible()
+  await expect(page.getByRole('row', { name: /总预算/ })).toContainText('+¥500.25')
+  await page.getByRole('button', { name: '重新月结' }).click()
+  await page.getByRole('button', { name: '保存此版本' }).click()
+  await expect(page.getByText('已月结', { exact: true })).toBeVisible()
+  await page.getByLabel('历史版本').selectOption('1')
+  await expect(page.locator('.closure pre')).not.toContainText('¥500.25')
+  await page.getByLabel('历史版本').selectOption('2')
+  await expect(page.locator('.closure pre')).toContainText('总预算 ¥500.25')
+})
+
 test('月结、补录、版本对比、导出和独立浏览器恢复',async({page,browser})=>{
   await page.clock.setFixedTime(new Date(2026,11,13,12))
   const url='/review?month=2026-11&tab=close'

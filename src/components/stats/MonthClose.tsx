@@ -31,7 +31,7 @@ export function MonthClose() {
   const [limit,setLimit] = useState(20)
   const data = useLiveQuery(()=>previewClosure(month,today),[month,today])
   if (!data || data.draft.month!==month) return <div className="gutter py-6" role="status">正在检查本月流水与待处理事项…</div>
-  const {latest,draft,versions,changes,dirty,basis,notes}=data
+  const {latest,draft,versions,changes,budgetChanges,dirty,basis,notes}=data
   const archived=versions.find(v=>v.version===version)
   const display=archived || draft
   const pending=draft.totals.pending
@@ -39,6 +39,10 @@ export function MonthClose() {
   const ready=!pending && (!latest || dirty)
   const selected=dayjs(month+'-01').format('M 月')
   const state=archived ? '第 '+archived.version+' 版' : dirty ? '待重新月结' : latest ? '已月结' : '月结预览'
+  const changeNote = budgetChanges.length
+    ? '上次月结后调整了 '+budgetChanges.length+' 项预算'+(changes.length?'，另有 '+changes.length+' 笔流水发生变动。':'。')
+    : changes.length===1 ? '上次月结后'+changes[0].kind+'了 1 笔'+(changes[0].entry.type==='expense'?'支出':'收入')+'。'
+    : '上次月结后有 '+changes.length+' 笔流水发生变动。'
   const download=()=>downloadFile(display.text,'MoneyNote-'+month+(archived?'-v'+version:'-当前')+'.txt','text/plain;charset=utf-8')
   async function save() {
     if (busy) return
@@ -66,7 +70,7 @@ export function MonthClose() {
       <p>保存于 {dayjs(archived.createdAt).format('YYYY-MM-DD HH:mm:ss')}</p>
       <pre className="whitespace-pre-wrap my-5 leading-8 text-text-secondary font-sans break-words">{archived.text}</pre>
     </div> : <>
-      <p className="text-text-secondary">{dirty ? (changes.length===1?'上次月结后'+changes[0].kind+'了 1 笔'+(changes[0].entry.type==='expense'?'支出':'收入')+'。':'上次月结后有 '+changes.length+' 笔流水发生变动。') :
+      <p className="text-text-secondary">{dirty ? changeNote :
         latest ? '上次月结于 '+dayjs(latest.createdAt).format('YYYY-MM-DD HH:mm') : '核对后将保存当前月报。仍可补录和修正流水。'}</p>
       <table className="closure-grid">
         <thead><tr><th>项目</th>{latest && <th>上次月结</th>}<th>当前账本</th>{latest && <th>变化</th>}</tr></thead>
@@ -79,7 +83,14 @@ export function MonthClose() {
             <td className="font-semibold">{format(value)}</td>
             {latest && <td className={delta?'text-warning':'text-text-muted'}>{delta ? (delta>0?'+':'')+format(delta) : '—'}</td>}
           </tr>
-        })}</tbody>
+        })}
+        {budgetChanges.map(({category,before,after}) => <tr key={'budget:'+category}>
+          <th>{category==='total' ? '总预算' : (draft.categories[category] ?? latest?.categories[category] ?? category)+'预算'}</th>
+          <td>{before ? money(before) : '未设置'}</td>
+          <td className="font-semibold">{after ? money(after) : '未设置'}</td>
+          <td className="text-warning">{after > before ? '+' : ''}{money(after-before)}</td>
+        </tr>)}
+        </tbody>
       </table>
       {!!changes.length && <div className="mb-2">
         <h3 className="font-semibold text-lg mb-4">变动明细</h3>
