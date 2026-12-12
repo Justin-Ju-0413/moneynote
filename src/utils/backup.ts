@@ -44,9 +44,9 @@ export async function requestPersistentStorage(): Promise<void> {
 
 export async function createBackup(kind: 'auto' | 'manual' = 'manual'): Promise<number> {
   const tables: Record<string, unknown[]> = {}
-  for (const name of BACKUP_TABLES) {
-    tables[name] = await (db as unknown as { table: (n: string) => { toArray: () => Promise<unknown[]> } }).table(name).toArray()
-  }
+  await db.transaction('r', BACKUP_TABLES.map(name => db.table(name)), async () => {
+    for (const name of BACKUP_TABLES) tables[name] = await db.table(name).toArray()
+  })
   const createdAt = Date.now()
   const payload: BackupPayload = { version: 1, createdAt, kind, tables }
   const id = await db.backups.add({
@@ -77,16 +77,42 @@ async function pruneBackups(): Promise<void> {
 export async function restoreBackup(id: number): Promise<void> {
   const rec = await db.backups.get(id)
   if (!rec) return
-  const payload = JSON.parse(rec.payload) as BackupPayload
+  await restoreBackupPayload(rec.payload)
+}
+
+export function parseBackupFile(text: string): BackupPayload {
+  const data = JSON.parse(text)
+  if (data?.version !== 1 || !Number.isFinite(data.createdAt) || !Array.isArray(data.tables?.transactions)) {
+    throw new Error('请选择 MoneyNote 导出的备份快照')
+  }
+  for (const name of BACKUP_TABLES) {
+    const rows = data.tables[name]
+    if (rows === undefined) continue // Older snapshots can omit newer tables.
+    if (!Array.isArray(rows) || rows.some(r => !r || typeof r !== 'object' || Array.isArray(r))) {
+      throw new Error('备份表格式无效')
+    }
+  }
+  for (const row of data.tables.transactions) {
+    if (!Number.isFinite(row.amount) || typeof row.date !== 'string' || !['income', 'expense'].includes(row.type)) {
+      throw new Error('备份中有无效交易')
+    }
+  }
+  return data
+}
+
+export async function restoreBackupPayload(text: string): Promise<void> {
+  const payload = parseBackupFile(text)
   isRestoring = true
   try {
-    for (const name of BACKUP_TABLES) {
-      const rows = payload.tables[name]
-      if (!rows) continue
-      const table = (db as unknown as { table: (n: string) => { clear: () => Promise<void>; bulkPut: (r: unknown[]) => Promise<unknown> } }).table(name)
-      await table.clear()
-      if (rows.length > 0) await table.bulkPut(rows)
-    }
+    await db.transaction('rw', BACKUP_TABLES.map(name => db.table(name)), async () => {
+      for (const name of BACKUP_TABLES) {
+        const rows = payload.tables[name]
+        if (!rows) continue
+        const table = db.table(name)
+        await table.clear()
+        await table.bulkAdd(rows)
+      }
+    })
   } finally {
     isRestoring = false
   }

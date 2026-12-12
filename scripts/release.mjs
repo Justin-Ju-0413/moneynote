@@ -65,6 +65,7 @@ if (dirty) {
 // ── 2. 版本：全流程计算新版本；--publish 直接用当前版本 ──
 
 const pkg = readJSON('package.json')
+const lock = readJSON('package-lock.json')
 const current = pkg.version
 const target = publishOnly ? current : nextVersion(current, arg ?? 'patch')
 console.log(
@@ -74,25 +75,67 @@ console.log(
 )
 
 // ── 3. 同步版本号（仅全流程模式；--publish 假定 bump 已合入）──
+//    五处同步：package.json / src/utils/constants.ts / src-tauri/tauri.conf.json / src-tauri/Cargo.toml / src-tauri/Cargo.lock
 
 const constantsPath = join(ROOT, 'src/utils/constants.ts')
-const constants = readFileSync(constantsPath, 'utf8')
+const tauriConfPath = join(ROOT, 'src-tauri/tauri.conf.json')
+const cargoTomlPath = join(ROOT, 'src-tauri/Cargo.toml')
+const cargoLockPath = join(ROOT, 'src-tauri/Cargo.lock')
+
+const replaceOrThrow = (path, content, pattern, replacement, what) => {
+  const updated = content.replace(pattern, replacement)
+  if (updated === content) throw new Error(`${path} 未找到 ${what}，请检查格式`)
+  return updated
+}
+
 if (!publishOnly) {
-  const updatedConstants = constants.replace(
-    /(APP_VERSION = ')\d+\.\d+\.\d+(')/,
-    `$1${target}$2`,
+  const constants = readFileSync(constantsPath, 'utf8')
+  const tauriConf = readFileSync(tauriConfPath, 'utf8')
+  const cargoToml = readFileSync(cargoTomlPath, 'utf8')
+  const cargoLock = readFileSync(cargoLockPath, 'utf8')
+
+  const updatedConstants = replaceOrThrow(
+    constantsPath, constants,
+    /(APP_VERSION = ')\d+\.\d+\.\d+(')/, `$1${target}$2`, 'APP_VERSION',
   )
-  if (updatedConstants === constants) {
-    throw new Error('src/utils/constants.ts 未找到 APP_VERSION，请检查格式')
-  }
+  const updatedTauriConf = replaceOrThrow(
+    tauriConfPath, tauriConf,
+    /("version": ")\d+\.\d+\.\d+(")/, `$1${target}$2`, 'version 字段',
+  )
+  const updatedCargoToml = replaceOrThrow(
+    cargoTomlPath, cargoToml,
+    /(name = "moneynote"\nversion = ")\d+\.\d+\.\d+(")/, `$1${target}$2`, 'Cargo.toml moneynote version',
+  )
+  const updatedCargoLock = replaceOrThrow(
+    cargoLockPath, cargoLock,
+    /(\[\[package\]\]\nname = "moneynote"\nversion = ")\d+\.\d+\.\d+(")/, `$1${target}$2`, 'Cargo.lock moneynote version',
+  )
+
   if (!dryRun) {
+    lock.version = lock.packages[''].version = target
+    writeFileSync(join(ROOT, 'package-lock.json'), JSON.stringify(lock, null, 2) + '\n')
     pkg.version = target
     writeFileSync(join(ROOT, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`)
     writeFileSync(constantsPath, updatedConstants)
-    console.log('✓ 已同步版本号 package.json + constants.ts')
+    writeFileSync(tauriConfPath, updatedTauriConf)
+    writeFileSync(cargoTomlPath, updatedCargoToml)
+    writeFileSync(cargoLockPath, updatedCargoLock)
+    console.log('✓ 已同步版本号 5 处：package.json / constants.ts / tauri.conf.json / Cargo.toml / Cargo.lock')
   }
-} else if (!new RegExp(`APP_VERSION = '${target}'`).test(constants)) {
-  throw new Error(`src/utils/constants.ts 的 APP_VERSION 与 package.json（${target}）不一致，请先合入 bump 提交`)
+} else {
+  const constants = readFileSync(constantsPath, 'utf8')
+  const tauriConf = readFileSync(tauriConfPath, 'utf8')
+  if (lock.version !== target || lock.packages[''].version !== target) throw new Error('package-lock.json 版本不一致')
+  for (const file of [cargoTomlPath, cargoLockPath]) {
+    const actual = readFileSync(file, 'utf8').match(/name = "moneynote"\r?\nversion = "([^"]+)"/)?.[1]
+    if (actual !== target) throw new Error(`${file} 版本不一致`)
+  }
+  if (!new RegExp(`APP_VERSION = '${target}'`).test(constants)) {
+    throw new Error(`src/utils/constants.ts 的 APP_VERSION 与 package.json（${target}）不一致，请先合入 bump 提交`)
+  }
+  if (!new RegExp(`"version": "${target}"`).test(tauriConf)) {
+    throw new Error(`src-tauri/tauri.conf.json 的 version 与 package.json（${target}）不一致，请先合入 bump 提交`)
+  }
 }
 
 // ── 4. CHANGELOG 校验（版本段必须已存在）──
@@ -117,14 +160,13 @@ if (!notes) {
 // ── 5–7. commit（仅全流程）→ tag → push → release ──
 
 // tag 防重：已存在则中止（避免重复打 tag 或覆盖旧 tag）
-// 注：rev-parse -q 在 tag 不存在时 exit 1，需 || true 兜底（这是预期分支）
-const existingTag = run(`git rev-parse -q --verify refs/tags/v${target} || true`)
+const existingTag = run(`git tag --list v${target}`)
 if (existingTag) {
   throw new Error(`tag v${target} 已存在（指向 ${run(`git rev-parse --short refs/tags/v${target}`)}），如需重发请先删除远端 tag`)
 }
 
 if (!publishOnly) {
-  run('git add package.json src/utils/constants.ts')
+  run('git add package.json package-lock.json src/utils/constants.ts src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock')
   run(`git commit -m "chore: version bump ${current}→${target}"`)
   // 注：main 有分支保护时此 push 会被拒绝——此时改用「分支+PR」合入 bump，然后以 --publish 模式发布
   run('git push origin main')
