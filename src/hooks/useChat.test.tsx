@@ -120,6 +120,19 @@ describe('useChat（本地 NLP 路径）', () => {
     expect(await db.transactions.count()).toBe(1)
   })
 
+  it('并发确认同一张卡片只入账一次，迟到的取消不覆盖提交结果', async () => {
+    const { result } = renderHook(() => useChat())
+    await act(async () => { await result.current.sendMessage('咖啡25') })
+    await waitFor(() => expect(result.current.messages).toHaveLength(2))
+    const id = result.current.messages[1].id!
+    await act(async () => {
+      await Promise.all([result.current.confirmCard(id), result.current.confirmCard(id)])
+      await result.current.cancelCard(id)
+    })
+    expect(await db.transactions.count()).toBe(1)
+    expect((await db.chatMessages.get(id))?.card?.status).toBe('confirmed')
+  })
+
   it('取消卡片 → 状态 cancelled 且不落库', async () => {
     const { result } = renderHook(() => useChat())
     await act(async () => { await result.current.sendMessage('打车15') })

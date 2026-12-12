@@ -32,7 +32,7 @@ export function ChatMessageList({ messages, sending, onConfirm, onCancel, aiEnab
         <p className="text-xs text-text-muted leading-relaxed max-w-xs">
           {aiEnabled
             ? '直接说就行，比如「午餐35」「本月花了多少」「把刚才那笔改成20」。'
-            : 'AI 未启用，可本地解析记账。在设置里配置 AI 后支持查询、修改、删除。'}
+            : '试试输入「午餐 35」或「地铁 6」，核对后再入账。也可以点下方加号，直接选分类和金额。'}
         </p>
       </div>
     )

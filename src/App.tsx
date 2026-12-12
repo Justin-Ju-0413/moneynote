@@ -1,6 +1,5 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useLayoutEffect } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
 import { AppShell } from '@/components/layout/AppShell'
 import { ToastProvider } from '@/components/ui/Toast'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -14,12 +13,6 @@ const BudgetPage = lazy(() => import('@/pages/BudgetPage').then((m) => ({ defaul
 const AIWorkspacePage = lazy(() => import('@/pages/AIWorkspacePage').then((m) => ({ default: m.AIWorkspacePage })))
 const SettingsPage = lazy(() => import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 
-const pageVariants = {
-  initial: { opacity: 0, y: 8 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: -8 },
-}
-
 const PageFallback = (
   <div className="flex items-center justify-center min-h-[60vh]">
     <span className="text-xs text-text-muted">加载中…</span>
@@ -28,29 +21,24 @@ const PageFallback = (
 
 function AnimatedRoutes() {
   const location = useLocation()
+  // A departing route must not push the next page below the viewport.
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [location.pathname])
 
   return (
-    <AnimatePresence>
-      <motion.div
-        key={location.pathname}
-        variants={pageVariants}
-        initial="initial"
-        animate="animate"
-        exit="exit"
-        transition={{ duration: 0.2 }}
-      >
-        <Suspense fallback={PageFallback}>
-          <Routes location={location}>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/stats" element={<StatsPage />} />
-            <Route path="/history" element={<HistoryPage />} />
-            <Route path="/budget" element={<BudgetPage />} />
-            <Route path="/ai-workspace" element={<AIWorkspacePage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-          </Routes>
-        </Suspense>
-      </motion.div>
-    </AnimatePresence>
+    <div key={location.pathname} className="motion-safe:animate-fade-in">
+      <Suspense fallback={PageFallback}>
+        <Routes location={location}>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/stats" element={<StatsPage />} />
+          <Route path="/history" element={<HistoryPage />} />
+          <Route path="/budget" element={<BudgetPage />} />
+          <Route path="/ai-workspace" element={<AIWorkspacePage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+        </Routes>
+      </Suspense>
+    </div>
   )
 }
 

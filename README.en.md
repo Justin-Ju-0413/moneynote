@@ -23,6 +23,12 @@ npm run dev -- --host 127.0.0.1
 
 *This August 2026 screenshot uses a separate example. Two expenses total ¥85, split between ¥50 for transport and ¥35 for food.*
 
+## Everyday use
+
+- **Quick entry.** Open 快速记账 (快记 on mobile), select the amount, direction, category and date, and confirm. With an empty chat, the home screen shows up to five recent entries. Repeat (再记) fills a new form with today's date. The new entry stays independent of any original import batch.
+- **Search.** In History, search any part of a note or category name. Numeric queries with or without ¥ match exact amounts. A search for 12 matches ¥12.00 only. Combine direction, category, dates and amount range. The totals include all matching entries, even across pages.
+- **Review the month.** Budget shows the available daily amount including today. Enter zero to disable a budget. Open 本月报告 on the home screen or 查看月报 in the monthly Stats view. The comparison uses recorded spending for the selected month and the full previous month. Only the current month shows the current budget. Select a category to inspect entries. The local TXT export contains totals and category names and excludes individual notes.
+
 ## Record, import and review
 
 Use HTTPS or localhost so Web Crypto can verify file and transaction contents. Under **Settings → Data**, select a CSV, XLSX, PNG, JPEG or PDF. The first local OCR run loads Chinese and English recognition assets.
@@ -64,4 +70,4 @@ Unit tests use a simulated IndexedDB. Browser tests mock model responses. Submit
 
 ## Releases and license
 
-The development tree contains the **v1.11.0 candidate**. GitHub Releases lists published versions. [v1.7.0 release](https://github.com/Justin-Ju-0413/moneynote/releases/tag/v1.7.0) · [Latest release](https://github.com/Justin-Ju-0413/moneynote/releases/latest) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [MIT license](LICENSE)
+The development tree contains the **v1.12.0 candidate**. GitHub Releases lists published versions. [v1.7.0 release](https://github.com/Justin-Ju-0413/moneynote/releases/tag/v1.7.0) · [Latest release](https://github.com/Justin-Ju-0413/moneynote/releases/latest) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [MIT license](LICENSE)

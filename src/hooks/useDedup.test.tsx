@@ -33,6 +33,7 @@ describe('useDedup', () => {
   it('完全相同的两笔交易被检测为重复对，pendingRecords 响应式更新', async () => {
     const idA = await addTx({})
     const idB = await addTx({ note: '星巴克拿铁' }) // amount/date/note 全同
+    const unrelated = await addTx({ amount: 116, note: '不同商户' })
     const { result } = renderHook(() => useDedup())
 
     let count = -1
@@ -44,6 +45,9 @@ describe('useDedup', () => {
     expect(record.status).toBe('PENDING')
     expect([record.entryAId, record.entryBId].sort()).toEqual([idA, idB].sort())
     expect(result.current.txMap.get(idA)?.note).toBe('星巴克拿铁')
+    expect(result.current.txMap.has(unrelated)).toBe(false)
+    await act(async () => { await db.transactions.delete(idB) })
+    await waitFor(() => expect(result.current.pendingRecords).toHaveLength(0))
   })
 
   it('handleDuplicate DELETE_A：删除 A 笔、记录状态 DELETED、返回被删交易', async () => {

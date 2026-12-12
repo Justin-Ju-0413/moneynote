@@ -36,6 +36,12 @@ npm run dev -- --host 127.0.0.1
 <a name="-ai-工作台"></a>
 <a name="-模糊去重"></a>
 
+## 日常记账
+
+- **快速记账。** 在首页点「快速记账」（手机上显示「快记」），选收支方向、金额、分类和日期，确认后入账。没有聊天记录时，首页显示最近五笔交易。点「再记」会带入原金额、分类、收支和备注，日期默认今天。新交易独立于原导入批次。
+- **查明细。** 搜「咖啡」能找到「瑞幸咖啡」，也可输入分类名。纯数字或带 ¥ 的金额会精确匹配，搜 12 只返回 12 元的记录。按收入、支出、日期或金额范围组合筛选。汇总包含所有匹配的交易。点「清除筛选」恢复完整列表。
+- **看预算和月报。** 预算页显示含今天在内的日均可用金额，输入 0 可取消该项预算。点首页「本月报告」，或在「统计」的月视图选择月份后点「查看月报」。月报按当月已入账金额与上月整月比较，只有当前月显示预算。点分类查看对应流水。导出的 TXT 只含统计与分类汇总，不含逐笔备注，全程在本机生成。
+
 ## 记账、导入与审核
 
 在「设置 → 数据」选择 CSV、XLSX、PNG、JPEG 或 PDF。请使用 HTTPS 或 localhost，浏览器需要 Web Crypto 来核对文件和交易内容。首次本地 OCR 需要加载中英文识别资源。
@@ -93,4 +99,4 @@ npm run test:e2e
 
 ## 版本与许可
 
-当前开发版本为 **v1.11.0 候选**，已发布版本请查看 GitHub Releases。[v1.7.0 发布](https://github.com/Justin-Ju-0413/moneynote/releases/tag/v1.7.0) · [最新发布](https://github.com/Justin-Ju-0413/moneynote/releases/latest) · [变更日志](CHANGELOG.md) · [路线图](docs/ROADMAP.md) · [MIT 许可证](LICENSE)
+当前开发版本为 **v1.12.0 候选**，已发布版本请查看 GitHub Releases。[v1.7.0 发布](https://github.com/Justin-Ju-0413/moneynote/releases/tag/v1.7.0) · [最新发布](https://github.com/Justin-Ju-0413/moneynote/releases/latest) · [变更日志](CHANGELOG.md) · [路线图](docs/ROADMAP.md) · [MIT 许可证](LICENSE)

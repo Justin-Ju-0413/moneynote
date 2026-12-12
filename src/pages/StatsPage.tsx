@@ -5,9 +5,14 @@ import { TrendLineChart } from '@/components/stats/TrendLineChart'
 import { MonthCompareChart } from '@/components/stats/MonthCompareChart'
 import { Card } from '@/components/ui/Card'
 import { useStats } from '@/hooks/useStats'
+import { useSearchParams } from 'react-router-dom'
+import { FileText } from 'lucide-react'
+import { MonthReport } from '@/components/stats/MonthReport'
 
 export function StatsPage() {
-  const { period, setPeriod, periodLabel, navigateDate, stats, dateRange, currentDate, previousByCategory, monthCompare } = useStats()
+  const [params, setParams] = useSearchParams()
+  const report = params.get('report')
+  const { period, setPeriod, periodLabel, navigateDate, stats, dateRange, currentDate, previousByCategory, monthCompare, previousStats } = useStats(report ?? undefined)
 
   return (
     <div>
@@ -25,18 +30,24 @@ export function StatsPage() {
           <div className="grid grid-cols-3 gap-2 text-center">
             <div>
               <p className="text-[11px] text-text-muted mb-2">支出</p>
-              <p className="text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-expense">¥{stats.totalExpense.toFixed(2)}</p>
+              <p className="break-all text-base sm:text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-expense">¥{stats.totalExpense.toFixed(2)}</p>
             </div>
             <div>
               <p className="text-[11px] text-text-muted mb-2">收入</p>
-              <p className="text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-income">¥{stats.totalIncome.toFixed(2)}</p>
+              <p className="break-all text-base sm:text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-income">¥{stats.totalIncome.toFixed(2)}</p>
             </div>
             <div>
               <p className="text-[11px] text-text-muted mb-2">结余</p>
-              <p className="text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-text">¥{stats.netIncome.toFixed(2)}</p>
+              <p className="break-all text-base sm:text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-text">¥{stats.netIncome.toFixed(2)}</p>
             </div>
           </div>
-          <p className="text-[11px] font-mono text-text-muted mt-3 text-center">{stats.count} 笔支出 · {stats.incomeCount} 笔收入</p>
+          <div className="mt-4 flex items-center justify-between border-t border-primary-200 pt-3">
+            <p className="text-xs text-text-muted">{stats.count} 笔支出 · {stats.incomeCount} 笔收入</p>
+            {period === 'month' && <button className="inline-flex min-h-9 items-center gap-1.5 rounded-button bg-primary-100/70 px-3 text-xs font-medium text-accent"
+              onClick={() => setParams({ report: currentDate.format('YYYY-MM') }, { replace: true })}>
+              <FileText size={15} />查看月报
+            </button>}
+          </div>
         </Card>
 
         {period === 'month' && (
@@ -48,6 +59,8 @@ export function StatsPage() {
           <TrendLineChart data={stats.byDate} dateRange={dateRange} />
         </div>
       </div>
+      {period === 'month' && report && <MonthReport range={dateRange} stats={stats} previous={previousStats}
+        close={() => setParams({}, { replace: true })} />}
     </div>
   )
 }

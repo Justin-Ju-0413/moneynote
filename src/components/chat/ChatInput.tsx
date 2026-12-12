@@ -26,7 +26,7 @@ export function ChatInput({ onSend, sending }: Props) {
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault()
       submit()
     }
@@ -42,9 +42,9 @@ export function ChatInput({ onSend, sending }: Props) {
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="和助手聊聊… 如：午餐花了35"
+        placeholder="和助手聊聊… 午餐 35"
         rows={1}
-        className="flex-1 text-sm outline-none placeholder:text-text-placeholder bg-transparent text-text resize-none py-2 max-h-[120px]"
+        className="min-w-0 flex-1 text-sm outline-none placeholder:text-text-placeholder bg-transparent text-text resize-none py-2 max-h-[120px]"
       />
       <button
         onClick={submit}

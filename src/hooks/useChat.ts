@@ -168,46 +168,43 @@ export function useChat() {
 
   // 确认卡片:执行 record/modify/delete
   const confirmCard = useCallback(async (messageId: number) => {
-    const msg = await db.chatMessages.get(messageId)
-    if (!msg?.card || msg.card.status !== 'pending') return
-    const card = msg.card
-    const now = Date.now()
-
-    if (card.kind === 'record' && card.parsed) {
-      const p = card.parsed
-      await db.transactions.add({
-        amount: p.amount ?? 0,
-        category: p.category,
-        date: p.date,
-        time: p.time || undefined,
-        note: p.note,
-        type: p.type,
-        rawInput: p.rawInput,
-        createdAt: now,
-        updatedAt: now,
-      })
-      // 学习：用户确认的解析结果沉淀为 manual 规则（失败仅告警，不得阻断入账/卡片状态流转）
-      const merchant = p.note || p.rawInput || ''
-      if (merchant.trim()) {
-        try {
-          await recordLearning(merchant, p.category, 'manual', 1)
-        } catch (err) {
-          log.warn('学习规则写入失败（聊天确认）', err)
-        }
+    // Claim the pending card and write the ledger together, including across tabs.
+    const parsed = await db.transaction('rw', db.chatMessages, db.transactions, async () => {
+      const msg = await db.chatMessages.get(messageId)
+      if (!msg?.card || msg.card.status !== 'pending') return
+      const card = msg.card
+      const now = Date.now()
+      if (card.kind === 'record' && card.parsed) {
+        const p = card.parsed
+        if (p.amount === null || !Number.isFinite(p.amount) || p.amount <= 0) return
+        await db.transactions.add({
+          amount: p.amount, category: p.category, date: p.date, time: p.time || undefined,
+          note: p.note, type: p.type, rawInput: p.rawInput, createdAt: now, updatedAt: now,
+        })
+      } else if (card.kind === 'modify' && card.txId !== undefined && card.changes) {
+        await db.transactions.update(card.txId, { ...card.changes, updatedAt: now })
+      } else if (card.kind === 'delete' && card.txId !== undefined) {
+        await db.transactions.delete(card.txId)
       }
-    } else if (card.kind === 'modify' && card.txId !== undefined && card.changes) {
-      await db.transactions.update(card.txId, { ...card.changes, updatedAt: now })
-    } else if (card.kind === 'delete' && card.txId !== undefined) {
-      await db.transactions.delete(card.txId)
-    }
+      await db.chatMessages.update(messageId, { card: { ...card, status: 'confirmed' } })
+      return card.kind === 'record' ? card.parsed : undefined
+    })
 
-    await db.chatMessages.update(messageId, { card: { ...card, status: 'confirmed' } })
+    // Learning failures must not roll back an explicitly confirmed entry.
+    const merchant = parsed?.note || parsed?.rawInput
+    if (parsed && merchant?.trim()) {
+      try {
+        await recordLearning(merchant, parsed.category, 'manual', 1)
+      } catch (err) {
+        log.warn('学习规则写入失败（聊天确认）', err)
+      }
+    }
   }, [])
 
   const cancelCard = useCallback(async (messageId: number) => {
-    const msg = await db.chatMessages.get(messageId)
-    if (!msg?.card || msg.card.status !== 'pending') return
-    await db.chatMessages.update(messageId, { card: { ...msg.card, status: 'cancelled' } })
+    await db.chatMessages.where('id').equals(messageId).modify(message => {
+      if (message.card?.status === 'pending') message.card.status = 'cancelled'
+    })
   }, [])
 
   const clearMessages = useCallback(async () => {
