@@ -80,9 +80,9 @@ export function buildContextBlock(ctx: ChatContext): string {
     `上月支出 ¥${ctx.lastMonthExpense.toFixed(2)};今日支出 ¥${ctx.todayExpense.toFixed(2)}。`,
   )
   const catParts = Object.entries(ctx.monthCategorySums)
-    .filter(([, v]) => v > 0)
+    .filter(([, v]) => v !== 0)
     .map(([k, v]) => `${ctx.categoryMap?.[k] ?? k} ¥${v.toFixed(2)}`)
-  if (catParts.length) lines.push(`本月分类支出:${catParts.join('、')}。`)
+  if (catParts.length) lines.push(`本月分类支出（负数为净退款）:${catParts.join('、')}。`)
 
   const recent = ctx.recentTransactions.slice(0, 20)
   if (recent.length) {

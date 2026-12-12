@@ -1,7 +1,7 @@
+import { netRange } from '@/db/repos/refunds'
 import { useState, useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/db'
-import { getTransactionsByDateRange } from '@/db/repos/transactions'
 import { computeRangeStats, compareExpenses } from '@/db/repos/stats'
 import dayjs from 'dayjs'
 import type { PeriodType } from '@/utils/constants'
@@ -45,11 +45,11 @@ export function useStats(initialMonth?: string) {
   // Read all compared periods in a single snapshot. On a month change, don't mix
   // the new date label with an older result while the indexed reads are pending.
   const key = period + dateRange.join('/')
-  const result = useLiveQuery(() => db.transaction('r', db.transactions, async () => {
+  const result = useLiveQuery(() => db.transaction('r', db.transactions, db.refundLinks, async () => {
     const [current, previous, lastYear] = await Promise.all([
-      getTransactionsByDateRange(...dateRange),
-      getTransactionsByDateRange(...previousDateRange),
-      period === 'month' ? getTransactionsByDateRange(...monthRange(currentDate.subtract(1, 'year').format('YYYY-MM-DD'))) : [],
+      netRange(...dateRange),
+      netRange(...previousDateRange),
+      period === 'month' ? netRange(...monthRange(currentDate.subtract(1, 'year').format('YYYY-MM-DD'))) : [],
     ])
     const stats = computeRangeStats(current)
     const previousStats = computeRangeStats(previous)

@@ -172,7 +172,10 @@ export async function runChat(
   context: ChatContext,
   onProgress?: (delta: string) => void,
 ): Promise<ChatRunResult> {
-  const r = await runTask(chatTask, { history, context }, { config, privacyMode: false }, onProgress)
+  const privacyMode = config.privacyMode !== false
+  const chatHistory = history.slice(-10).map(m => ({ ...m, content: maybeRedact(m.content,privacyMode) }))
+  const recentTransactions = context.recentTransactions.map(t => ({ ...t, note: maybeRedact(t.note ?? '',privacyMode) }))
+  const r = await runTask(chatTask, { history: chatHistory, context: { ...context, recentTransactions } }, { config, privacyMode }, onProgress)
   return { result: r.result, error: r.error }
 }
 

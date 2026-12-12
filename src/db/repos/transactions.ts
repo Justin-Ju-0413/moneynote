@@ -1,5 +1,6 @@
 import { db } from '@/db'
-import { changedMessage, checkEntry, invalidateTargets, removeEntries, requireCurrent, writeTables } from './commands'
+import { netRows } from './refunds'
+import { assertUnlinked, changedMessage, checkEntry, invalidateTargets, removeEntries, requireCurrent, writeTables } from './commands'
 import { cents } from '@/utils/ledger'
 import { transactionMatcher } from '@/utils/transactionFilter'
 import type { Transaction } from '@/db/types'
@@ -52,6 +53,7 @@ export function updateTransaction(id: number, data: Partial<Transaction>, expect
     const tx = { ...old, ...data, id, createdAt: old.createdAt, importBatchId: old.importBatchId,
       updatedAt: Math.max(Date.now(), old.updatedAt + 1) }
     await checkEntry(tx)
+    await assertUnlinked([id])
     await db.transactions.put(tx)
     await invalidateTargets([id])
     return 1
@@ -71,6 +73,7 @@ export function countTransactionsByCategory(categoryId: string): Promise<number>
 }
 
 export interface TransactionFilters {
+  basis?: 'raw' | 'net'
   search?: string
   category?: string
   type?: Transaction['type']
@@ -111,12 +114,30 @@ function readMatches<T>(filters: TransactionFilters, read: (entries: ReturnType<
   })
 }
 
+async function netMatches(filters: TransactionFilters) {
+  return db.transaction('r', db.transactions, db.categories, db.refundLinks, async () => {
+    const { dateStart='', dateEnd='\uffff', search, type, category, amountMin, amountMax } = filters
+    if (dateStart > dateEnd) return []
+    const rows = await netRows(await getTransactionsByDateRange(dateStart,dateEnd))
+    const names = new Map((await db.categories.toArray()).map(c => [c.id,c.name]))
+    const match = transactionMatcher({ search,category,getCategoryName:id=>names.get(id) ?? '' })
+    return rows.filter(t => (!type || t.type === type) && (amountMin == null || Math.abs(t.amount) >= amountMin)
+      && (amountMax == null || Math.abs(t.amount) <= amountMax) && match(t))
+  })
+}
+
 export function queryTransactions({ limit, offset = 0, ...filters }: TransactionQuery): Promise<Transaction[]> {
+  if (filters.basis === 'net') return netMatches(filters).then(rows => rows.slice(offset, offset+limit))
   return readMatches(filters, async entries =>
     entries && limit > 0 ? entries.offset(Math.max(0, offset)).limit(limit).toArray() : [])
 }
 
 export function summarizeTransactions(filters: TransactionFilters) {
+  if (filters.basis === 'net') return netMatches(filters).then(rows => {
+    const totals = { count: rows.length, expense: 0, income: 0 }
+    for (const row of rows) totals[row.type] += cents(row.amount)
+    return totals
+  })
   return readMatches(filters, async entries => {
     const totals = { count: 0, expense: 0, income: 0 }
     await entries?.each(tx => {

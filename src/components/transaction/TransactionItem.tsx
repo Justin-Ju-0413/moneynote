@@ -18,7 +18,7 @@ export function TransactionItem({ transaction: tx, onClick }: { transaction: Tra
     <span className="hidden md:block w-[16%] text-text-muted truncate">{category.name}</span>
     <span className="hidden md:block w-[18%] text-text-muted">{tx.date} {tx.time}</span>
     <span className="hidden md:block w-[12%] text-text-muted">{tx.importBatchId ? '账单导入' : '日常记账'}</span>
-    <span className={'font-semibold text-right tabular-nums md:w-[15%] '+(tx.type === 'income' ? 'text-income' : 'text-expense')}>{formatAmountSigned(tx.amount, tx.type)}</span>
+    <span className={'font-semibold text-right tabular-nums md:w-[15%] '+(tx.type === 'income' ? 'text-income' : 'text-expense')}>{tx.amount < 0 ? '退款 +¥'+Math.abs(tx.amount).toFixed(2) : formatAmountSigned(tx.amount, tx.type)}</span>
     <ChevronRight size={15} className="text-text-muted" />
   </button>
 }

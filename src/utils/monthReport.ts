@@ -14,9 +14,10 @@ interface ReportInput {
 /** Only aggregate data leaves the report builder. No notes or merchant names. */
 export function monthlyReport({ month, today, stats, previous, budget, categoryName }: ReportInput) {
   const count = stats.count + stats.incomeCount
+  const positive = Object.values(stats.byCategory).reduce((n, value) => n+Math.max(0,cents(value)),0)
   const categories = Object.entries(stats.byCategory).sort(([, a], [, b]) => b - a).map(([id, value]) => ({
     id, label: categoryName(id), amount: formatAmount(value),
-    share: stats.totalExpense > 0 ? (100 * value / stats.totalExpense).toFixed(1) + '%' : '—',
+    share: positive > 0 && value > 0 ? (100 * cents(value) / positive).toFixed(1) + '%' : '—',
   }))
   const days = Object.keys(stats.byDate).length
   const daily = days ? formatAmount(stats.totalExpense / days) : null

@@ -28,7 +28,7 @@ export function findDraft(fileHash: string) {
 // Explicit allowlist: never persist the page image, raw document text, model settings or consent.
 function storedRows(rows: ReviewRow[]): ReviewRow[] {
   return rows.map(row => ({
-    rowId: row.rowId ?? crypto.randomUUID(), location: row.location, date: row.date,
+    sourceKey: row.sourceKey, rowId: row.rowId ?? crypto.randomUUID(), location: row.location, date: row.date,
     time: row.time ?? row.transaction?.time, type: row.type, amount: row.amount, note: row.note,
     category: row.category || row.transaction?.category || fallbackCategory(row.type),
     rememberCategory: row.rememberCategory === true,
@@ -40,6 +40,8 @@ export async function startDraft(fileHash: string, sourceName: string, input: Im
   const categories = new Map((await db.categories.toArray()).map(c => [c.id, c.type]))
   const rows = storedRows(input.rows)
   for (const row of rows) {
+    // Stable line numbers from the spreadsheet parser, never from OCR or manual additions.
+    row.sourceKey = !input.pages && /^(?:(?:第 )?\d+ 行|行 \d+)$/.test(row.location) ? fileHash+'|'+row.location : undefined
     if (categories.get(row.category || '') !== row.type) row.category = fallbackCategory(row.type)
   }
   return db.transaction('rw', db.importDrafts, async () => {
@@ -94,7 +96,7 @@ export function commitDraft(id: string, revision: number, preview: ReviewLine[])
       throw new Error('账本或待核对内容已变化，请重新核对后确认。')
     }
     const now = Date.now()
-    const batch: ImportBatch = { id, sourceName: draft.sourceName, createdAt: now,
+    const batch: ImportBatch = { id, fileHash: draft.fileHash, sourceName: draft.sourceName, createdAt: now,
       imported: 0, skipped: 0, userSkipped: 0, filtered: 0, incomeCents: 0, expenseCents: 0, receipt: [] }
     const additions: Transaction[] = []
     const corrections = new Map<string, { merchant: string; category: string }>()
@@ -121,7 +123,7 @@ export function commitDraft(id: string, revision: number, preview: ReviewLine[])
       } else if (status === '规则过滤') batch.filtered++
       else if (status === '用户跳过') batch.userSkipped++
       else batch.skipped++
-      batch.receipt.push({ location: row.location, status })
+      batch.receipt.push({ location: row.location, status, sourceKey: row.sourceKey })
     }
     if (additions.length) {
       // Keep the IndexedDB transaction open across WebCrypto, and write only after validation.
@@ -156,10 +158,12 @@ async function inspectUndo(batch: ImportBatch): Promise<UndoPreview> {
   if (new Set(ids).size !== ids.length || ids.some(id => !Number.isSafeInteger(id))) throw new Error('回执无效，无法撤销。')
   const txs = await db.transactions.bulkGet(ids)
   const hashes = await Dexie.waitFor(Promise.all(txs.map(tx => tx && transactionDigest(tx))))
+  const links = await db.refundLinks.toArray()
+  const protectedIds = new Set(links.flatMap(l => [l.refundId,l.expenseId]))
   const result: UndoPreview = { batchId: batch.id, removable: [], changed: 0, missing: 0, incomeCents: 0, expenseCents: 0 }
   txs.forEach((tx, i) => {
     if (!tx) result.missing++
-    else if (tx.importBatchId !== batch.id || tx.createdAt !== batch.createdAt ||
+    else if (protectedIds.has(ids[i]) || tx.importBatchId !== batch.id || tx.createdAt !== batch.createdAt ||
       tx.updatedAt !== batch.createdAt || hashes[i] !== lines[i].digest) result.changed++
     else {
       result.removable.push(ids[i])
@@ -176,11 +180,11 @@ async function getBatch(id: string) {
 }
 
 export function previewUndo(id: string) {
-  return db.transaction('r', db.transactions, db.importBatches, async () => inspectUndo(await getBatch(id)))
+  return db.transaction('r', db.refundLinks, db.transactions, db.importBatches, async () => inspectUndo(await getBatch(id)))
 }
 
 export function undoBatch(preview: UndoPreview) {
-  return db.transaction('rw', [db.transactions, db.importBatches, db.dedupRecords, db.aiSuggestions, db.chatMessages], async () => {
+  return db.transaction('rw', [db.refundLinks, db.transactions, db.importBatches, db.dedupRecords, db.aiSuggestions, db.chatMessages], async () => {
     const batch = await getBatch(preview.batchId)
     const current = await inspectUndo(batch)
     if (JSON.stringify(current) !== JSON.stringify(preview)) throw new Error('账本已变化，请重新预览撤销范围。')

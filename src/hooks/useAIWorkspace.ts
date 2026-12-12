@@ -1,3 +1,5 @@
+import { netRows } from '@/db/repos/refunds'
+import { computeRangeStats } from '@/db/repos/stats'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import dayjs from 'dayjs'
@@ -48,8 +50,9 @@ export function useAIWorkspace() {
       if (task === 'analyzeMonth' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(selectedMonth)) {
         throw new Error('请选择摘要月份')
       }
-      const txs = task === 'analyzeMonth'
+      const rawRows = task === 'analyzeMonth'
         ? await getTransactionsByDateRange(...monthRange(selectedMonth + '-01')) : await getAllTransactions()
+      const txs = task === 'analyzeMonth' ? await netRows(rawRows) : rawRows
       if (txs.length === 0) throw new Error('没有可分析的流水')
       const key = online ? await auditKey(config, task, txs) : undefined
       const cached = key && !forceRefresh ? await readAudit(key, task, txs.length) : null
@@ -97,7 +100,11 @@ export function useAIWorkspace() {
         suggestions = parts.flat()
       }
       const saveKey = cached || localBatches || rejected ? undefined : key
-      const { added, repeated } = await stageSuggestions(task, txs, suggestions, saveKey)
+      if (!cached && task === 'analyzeMonth') {
+        const totals = computeRangeStats(txs)
+        suggestions = suggestions.map(s => ({ ...s, result: '全月净支出 ¥'+totals.totalExpense.toFixed(2)+' · 收入 ¥'+totals.totalIncome.toFixed(2)+'\n'+s.result }))
+      }
+      const { added, repeated } = await stageSuggestions(task, rawRows, suggestions, saveKey)
       const source = cached ? '命中缓存，未调用模型' : !online ? '仅使用本地规则' :
         localBatches ? `${localBatches} 批已改用本地规则` : '在线分析完成'
       const outcome = added ? `新增 ${added} 条建议，请在下方审核。` : repeated

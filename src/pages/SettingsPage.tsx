@@ -143,11 +143,11 @@ export function SettingsPage() {
   const handleClearData = () => {
     setConfirmAction({
       title: '清除所有数据',
-      message: '确定清除交易、预算、导入草稿、历史回执与分类和解析缓存吗？已有备份仍将保留。',
+      message: '确定清除全部交易、预算、退款关联、月结、核对记录、对话、草稿、历史回执和缓存吗？已有备份仍将保留。',
       confirmText: '清除',
       danger: true,
       onConfirm: async () => {
-        const tables = [db.transactions, db.budgets, db.classificationCache, db.parseCache, db.importBatches, db.importDrafts]
+        const tables = [db.transactions, db.budgets, db.reviewDecisions, db.monthClosures, db.refundLinks, db.aiSuggestions, db.dedupRecords, db.chatMessages, db.auditCache, db.classificationCache, db.parseCache, db.importBatches, db.importDrafts]
         await db.transaction('rw', tables, async () => {
           for (const table of tables) await table.clear()
         })
@@ -183,7 +183,7 @@ export function SettingsPage() {
     },
     {
       title: '清除所有数据',
-      desc: '删除交易、预算、导入草稿和历史、分类和解析缓存，建议先备份',
+      desc: '删除交易、预算、退款关联、月结、对话、导入记录和缓存，建议先备份',
       action: handleClearData,
       danger: true,
     },

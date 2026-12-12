@@ -14,7 +14,7 @@ export function transactionMatcher({ search, category, getCategoryName }: Filter
   const amount = parseMoney(money)
   return (t: Transaction) => {
     if (category && category !== t.category) return false
-    if (amount !== null) return t.amount === amount
+    if (amount !== null) return Math.abs(t.amount) === amount
     return !q || !!t.note?.toLowerCase().includes(q) || getCategoryName(t.category).toLowerCase().includes(q)
   }
 }

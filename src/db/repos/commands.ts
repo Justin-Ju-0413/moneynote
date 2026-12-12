@@ -5,7 +5,7 @@ import { validEntry } from '@/utils/ledger'
 export const changedMessage = '记录已变化，请关闭后重新核对。'
 
 export function writeTables() {
-  return [db.transactions, db.categories, db.aiSuggestions, db.dedupRecords, db.chatMessages]
+  return [db.refundLinks, db.transactions, db.categories, db.aiSuggestions, db.dedupRecords, db.chatMessages]
 }
 
 export function entryFields(t: Transaction) {
@@ -34,7 +34,15 @@ export async function invalidateTargets(ids: number[], exceptRecord?: number) {
     .modify(m => { if (m.card) m.card.status = 'cancelled' })
 }
 
+export async function assertUnlinked(ids: number[]) {
+  if (!ids.length) return
+  const related = await db.refundLinks.where('expenseId').anyOf(ids).first()
+  if (related || await db.refundLinks.where('refundId').anyOf(ids).first())
+    throw new Error('请先在明细中解除退款关联，再更改这笔记录。')
+}
+
 export async function removeEntries(ids: number[], exceptRecord?: number) {
+  await assertUnlinked(ids)
   await db.transactions.bulkDelete(ids)
   await invalidateTargets(ids, exceptRecord)
 }

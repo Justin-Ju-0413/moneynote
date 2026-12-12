@@ -1,3 +1,4 @@
+import { netRange } from '@/db/repos/refunds'
 import { useState, useCallback, useSyncExternalStore } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import dayjs from 'dayjs'
@@ -8,7 +9,7 @@ import type { ChatContext, ChatIntentResult } from '@/llm/chatPrompt'
 import { parseInput } from '@/nlp'
 import { matchLearningRule, recordLearning, recordRuleHit } from '@/nlp/learningRules'
 import { validCategoriesFor } from '@/llm/types'
-import { getRecentTransactions, getTransactionsByDateRange, updateTransaction, deleteTransaction, addTransaction } from '@/db/repos/transactions'
+import { getRecentTransactions, updateTransaction, deleteTransaction, addTransaction } from '@/db/repos/transactions'
 import { writeTables } from '@/db/repos/commands'
 import { validEntry, monthRange } from '@/utils/ledger'
 import { computeRangeStats } from '@/db/repos/stats'
@@ -49,10 +50,10 @@ export function useChatStreamText(): string {
 async function buildContext(): Promise<ChatContext> {
   const now = dayjs()
   const today = now.format('YYYY-MM-DD')
-  return db.transaction('r', db.transactions, db.categories, async () => {
+  return db.transaction('r', db.transactions, db.refundLinks, db.categories, async () => {
     const [recentTransactions, cats, month, previous] = await Promise.all([
-      getRecentTransactions(20), getCategories(), getTransactionsByDateRange(...monthRange(today)),
-      getTransactionsByDateRange(...monthRange(now.subtract(1, 'month').format('YYYY-MM-DD'))),
+      getRecentTransactions(20), getCategories(), netRange(...monthRange(today)),
+      netRange(...monthRange(now.subtract(1, 'month').format('YYYY-MM-DD'))),
     ])
     const stats = computeRangeStats(month)
     return { recentTransactions, monthExpense: stats.totalExpense, monthIncome: stats.totalIncome,

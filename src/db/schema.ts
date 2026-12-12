@@ -2,6 +2,9 @@ import Dexie from 'dexie'
 import type { AppDBSchema } from './types'
 
 export class AppDB extends Dexie {
+  refundLinks!: AppDBSchema['refundLinks']
+  reviewDecisions!: AppDBSchema['reviewDecisions']
+  monthClosures!: AppDBSchema['monthClosures']
   importDrafts!: AppDBSchema['importDrafts']
   importBatches!: AppDBSchema['importBatches']
   transactions!: AppDBSchema['transactions']
@@ -105,8 +108,14 @@ export class AppDB extends Dexie {
       importBatches: 'id, createdAt',
     })
 
+    this.version(16).stores({
+      refundLinks: 'refundId, expenseId',
+      reviewDecisions: 'key, month',
+      monthClosures: '[month+version], month',
+    })
+
     // ── 迁移框架说明 ──
-    // 当前 15 个版本均为加表/加索引(纯 schema 变更,Dexie 自动处理,无需 upgrade)。
+    // 当前 16 个版本均为加表/加索引(纯 schema 变更,Dexie 自动处理,无需 upgrade)。
     // 未来若需字段重命名/类型变更/数据回填,新增 version 并链式 .upgrade():
     //   this.version(13).stores({ transactions: '++,date,category,type,[type+date],newField' })
     //     .upgrade(async (tx) => {

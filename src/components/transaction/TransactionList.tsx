@@ -95,7 +95,7 @@ export function TransactionList({ transactions, onItemClick, showDate = true, fo
                   <div className="flex-1 h-px bg-primary-200/30" />
                   <span className="text-xs tabular-nums text-text-muted">
                     {row.incomeTotal > 0 && <span className="mr-2">收 {yuan(row.incomeTotal)}</span>}
-                    {row.expenseTotal > 0 && <>支 {yuan(row.expenseTotal)}</>}
+                    {row.expenseTotal !== 0 && <>支 {yuan(row.expenseTotal)}</>}
                   </span>
                 </div>
               ) : (

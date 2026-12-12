@@ -5,6 +5,7 @@ import type { RowIssue } from './import'
 
 export interface ReviewRow extends RowIssue {
   rowId?: string
+  sourceKey?: string
   category?: string
   rememberCategory?: boolean
   time?: string
@@ -35,7 +36,7 @@ export function asTransaction(row: ReviewRow): ImportTransaction | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date) || dayjs(row.date).format('YYYY-MM-DD') !== row.date
     || !Number.isSafeInteger(Math.round(amount * 100)) || amount <= 0 || Math.round(amount * 100) / 100 !== amount
     || !['income', 'expense'].includes(row.type)) return
-  return { amount, date: row.date, type: row.type as 'expense' | 'income',
+  return { sourceKey: row.sourceKey, amount, date: row.date, type: row.type as 'expense' | 'income',
     time: row.time ?? row.transaction?.time, note: row.note,
     category: row.category || row.transaction?.category || fallbackCategory(row.type) }
 }
@@ -63,7 +64,8 @@ export function reviewLines(rows: ReviewRow[], existing: ImportTransaction[]): R
     const transaction = asTransaction(row)
     if (!transaction) return { row, status: '待核对' }
     const matches = byAmount.get(key(transaction)) || []
-    const exact = matches.find(other => (other.note || '') === (transaction.note || ''))
+    const exact = row.sourceKey && matches.find(other => other.sourceKey === row.sourceKey &&
+      (other.time ?? '') === (transaction.time ?? '') && (other.note ?? '') === (transaction.note ?? ''))
     if (exact) return { row, status: '重复跳过', comparison: exact }
     if ((matches.length || row.reason) && row.decision !== 'keep') {
       return { row, status: '待核对', comparison: matches[0] }

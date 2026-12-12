@@ -81,7 +81,7 @@ export function HistoryPage() {
     <div>
       <PageHeader title="明细" subtitle="全部交易记录" />
       <div className="px-5 space-y-4 md:px-8 md:space-y-5 lg:px-10 lg:space-y-6">
-        <LedgerBrowser onEdit={setEditTransaction} onDedup={() => setShowDedup(true)} pending={pendingRecords.length} />
+        <LedgerBrowser onEdit={tx => { void db.transactions.get(tx.id!).then(row => setEditTransaction(row ?? null)) }} onDedup={() => setShowDedup(true)} pending={pendingRecords.length} />
       </div>
 
       <EditDialog

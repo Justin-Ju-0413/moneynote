@@ -37,7 +37,7 @@ export function budgetStatus(limit: number, spent: number, today: string) {
 }
 
 export function historyUrl(start: string, end: string, type?: Transaction['type'], category?: string) {
-  const params = new URLSearchParams({ start, end })
+  const params = new URLSearchParams({ start, end, basis: 'net' })
   if (type) params.set('type', type)
   if (category) params.set('category', category)
   return '/history?' + params.toString()
