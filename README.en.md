@@ -25,13 +25,19 @@ npm run dev -- --host 127.0.0.1
 
 ## Record, import and review
 
+Use HTTPS or localhost so Web Crypto can verify file and transaction contents. Under **Settings → Data**, select a CSV, XLSX, PNG, JPEG or PDF. The first local OCR run loads Chinese and English recognition assets.
+
+- **Pause a review.** Only exceptions appear by default. Filter them, adjust categories or show all rows. Wait for “Saved on this device” (已保存至本机) or choose “Continue later” (稍后继续). Reopen a draft under 导入草稿 or select the same file again. Discarding a draft requires confirmation.
+- **Check an original page.** Drafts retain editable fields, notes and decisions. They exclude original files, page images, full OCR text and permission to send pages online. Reselect a matching original to view images. Each online request requires a fresh selection and confirmation.
+- **Check or undo a batch.** Open 导入历史 → 查看回执 to filter outcomes and inspect a linked transaction. Preview the counts and totals before confirming 撤销这批导入. Only unchanged entries added by that batch are removed. Edits are preserved and deleted entries stay deleted. Entries recorded before v1.11 have no batch receipts.
+
 - **Record an expense.** In **Entry (记账)**, type `打车 15 元` (“taxi, ¥15”). Check the amount and category on the confirmation card, then confirm to save. Simple entries use local parsing when online AI is off. Online chat also supports queries, edits and deletions. Edits and deletions require confirmation. [Chat implementation](src/hooks/useChat.ts)
-- **Review duplicates.** Import Alipay CSV, WeChat Pay XLSX or Ping An Bank XLSX files. The importer automatically skips entries with a matching date, amount, direction and note. For similar entries, open **History → Duplicate review (明细 → 查重审核)**. Choose to keep A and delete B (保留A删B), keep B and delete A (保留B删A), or ignore the pair (忽略). [Import logic](src/db/index.ts) · [Duplicate review](src/pages/HistoryPage.tsx)
+- **Review duplicates.** Import Alipay CSV, WeChat Pay XLSX or Ping An Bank XLSX files. The importer automatically skips entries with a matching date, amount, direction and note. For similar entries, open **History → Duplicate review (明细 → 查重审核)**. Choose to keep A and delete B (保留A删B), keep B and delete A (保留B删A), or ignore the pair (忽略). [Import logic](src/db/repos/imports.ts) · [Duplicate review](src/pages/HistoryPage.tsx)
 - **Read the ledger.** **Stats (统计)** shows income, expenses and category trends. **Budget (预算)** tracks budget usage. The **AI** workspace offers audits, categorization, duplicate suggestions and monthly summaries. It uses local rules without a key. You choose whether to apply or ignore category and merge suggestions. [AI workspace](src/pages/AIWorkspacePage.tsx)
 
 ## Storage and optional AI requests
 
-Transactions, budgets and chat history live in the current browser or desktop container’s IndexedDB. The web and desktop apps have separate ledgers. **Settings → Data** offers CSV and JSON exports and local backup and restore. Clearing site data affects the local ledger and its snapshots. Save a separate copy of exports you want to keep. [Data model](src/db/schema.ts) · [Security policy](SECURITY.md)
+Transactions, budgets and chat history live in the current browser or desktop container’s IndexedDB. The web and desktop apps have separate ledgers. **CSV and transaction JSON exports contain ledger entries only.** For recovery, create and export a snapshot under **Settings → Data → Data backup (数据备份)**. Snapshots include batch receipts. Drafts stay on the current device and require a new review after a restore. Clearing site data affects the ledger, drafts and snapshots. Save a separate copy of your backup. [Data model](src/db/schema.ts) · [Security policy](SECURITY.md)
 
 Online AI is off by default. Once you enable it and configure a provider, endpoint, model and key under **Settings → AI (设置 → AI 智能)**, using an online feature sends a request to that provider. MoneyNote encrypts the API key locally with AES-GCM. The content sent depends on the feature.
 
@@ -48,6 +54,7 @@ The web app uses React, TypeScript, Vite and Dexie. A production build can be in
 ```bash
 npm run lint
 npm test
+npm run test:coverage
 npm run build
 npx playwright install chromium
 npm run test:e2e
@@ -57,4 +64,4 @@ Unit tests use a simulated IndexedDB. Browser tests mock model responses. Submit
 
 ## Releases and license
 
-The release checked for this guide was **v1.7.0**. See the release page for the latest version and the roadmap for planned work. [v1.7.0 release](https://github.com/Justin-Ju-0413/moneynote/releases/tag/v1.7.0) · [Latest release](https://github.com/Justin-Ju-0413/moneynote/releases/latest) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [MIT license](LICENSE)
+The development tree contains the **v1.11.0 candidate**. GitHub Releases lists published versions. [v1.7.0 release](https://github.com/Justin-Ju-0413/moneynote/releases/tag/v1.7.0) · [Latest release](https://github.com/Justin-Ju-0413/moneynote/releases/latest) · [Changelog](CHANGELOG.md) · [Roadmap](docs/ROADMAP.md) · [MIT license](LICENSE)

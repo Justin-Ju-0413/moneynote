@@ -70,7 +70,7 @@ export function Dialog({ open, onClose, title, children }: DialogProps) {
             aria-modal="true"
             aria-label={title}
             tabIndex={-1}
-            className="fixed bottom-0 left-0 right-0 z-50 bg-bg border-t border-primary-200/60 rounded-t-2xl p-5 md:p-6 max-h-[85vh] overflow-y-auto safe-area-bottom outline-none md:bottom-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:max-w-lg md:w-full md:max-h-[90vh] md:rounded-2xl md:border md:shadow-elevated"
+            className="fixed bottom-0 left-0 right-0 z-50 bg-bg border-t border-primary-200/60 rounded-t-2xl px-5 pt-5 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] md:p-6 max-h-[85vh] overflow-y-auto outline-none md:bottom-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:max-w-lg md:w-full md:max-h-[90vh] md:rounded-2xl md:border md:shadow-elevated"
             initial={{ y: '100%', opacity: 1 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: '100%', opacity: 1 }}

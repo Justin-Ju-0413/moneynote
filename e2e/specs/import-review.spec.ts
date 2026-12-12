@@ -4,13 +4,13 @@ async function settings(page: Page) {
   await page.goto('/settings')
   await page.getByRole('tab', { name: '数据', exact: true }).click()
 }
-test('取消、重新导入和外部快照恢复', async ({ page, browser }) => {
+test('暂停、重新选择同一文件、重新导入和外部快照恢复', async ({ page, browser }) => {
   await settings(page)
   const input = page.getByLabel('选择账单文件')
   await input.setInputFiles('public/sample-data.csv')
   await page.getByRole('button', { name: '下一步：核对账单' }).click()
   await expect(page.getByText(/预计新增 3 笔 · 收入 ¥500.00 · 支出 ¥24.50/)).toBeVisible()
-  await page.getByRole('button', { name: '取消', exact: true }).click()
+  await page.getByRole('button', { name: '稍后继续', exact: true }).click()
   await input.setInputFiles('public/sample-data.csv')
   await expect(page.getByText(/预计新增 3 笔/)).toBeVisible()
   await page.getByRole('button', { name: '确认入账' }).click()
@@ -34,6 +34,12 @@ test('取消、重新导入和外部快照恢复', async ({ page, browser }) => 
     await other.getByLabel('选择备份文件').setInputFiles(path!)
     await other.getByRole('dialog').getByRole('button', { name: '恢复', exact: true }).click()
     await expect(other.getByText(/已恢复，刷新页面/)).toBeVisible()
+    await expect(other.getByRole('button', { name: '查看回执' })).toHaveCount(2)
+    await other.getByRole('button', { name: '查看回执' }).last().click()
+    await other.getByRole('button', { name: '撤销这批导入' }).click()
+    await expect(other.getByText('可撤销 3 笔')).toBeVisible()
+    await other.getByRole('button', { name: '返回回执' }).click()
+    await other.getByRole('dialog', { name: '导入回执' }).getByText('关闭', { exact: true }).click()
     await other.getByLabel('选择账单文件').setInputFiles('public/sample-data.csv')
     await expect(other.getByText(/重复 3 笔/)).toBeVisible()
   } finally { await fresh.close() }
@@ -66,4 +72,3 @@ test('混合 PDF 逐页本地识别、断网重用截图识别资源', async ({ 
   await expect(dialog.getByLabel('交易金额')).toHaveValue('18.50')
   expect(external).toEqual([])
 })
-

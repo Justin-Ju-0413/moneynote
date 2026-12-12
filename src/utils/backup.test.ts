@@ -6,7 +6,7 @@ import { createBackup, listBackups, deleteBackup, restoreBackup, setAutoBackupEn
 const BACKUP_TABLES = [
   'transactions', 'budgets', 'settings', 'categories',
   'billTemplates', 'aiSuggestions', 'dedupStrategies', 'dedupRecords',
-  'learningRules',
+  'learningRules', 'importBatches',
 ]
 
 describe('backup', () => {

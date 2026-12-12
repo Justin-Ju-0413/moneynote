@@ -18,7 +18,8 @@ export function pageRows(text: string, page: number, trustedText = false): Revie
     const type = income !== expense ? (income ? 'income' : 'expense') : (/^\+/.test(signed) ? 'income' : /^-/.test(signed) ? 'expense' : '')
     return { location: `第 ${page} 页 · ${index + 1}`, original, reason: trustedText && date && signed && type ? '' : date || amounts.length ? 'document' : 'empty',
       date: date ? `${date[1]}-${date[2].padStart(2, '0')}-${date[3].padStart(2, '0')}` : '',
-      amount: signed.replace(/[¥￥,+\s-]/g, ''), type, note: original.slice(0, 100) }
+      amount: signed.replace(/[¥￥,+\s-]/g, ''), type, note: date && signed ? original.replace(datePattern, '').replace(moneyPattern, '')
+        .replace(/\d[\d -]{5,}\d/g, '…').replace(/\s+/g, ' ').trim().slice(0, 48) : '' }
   })
 }
 
@@ -34,13 +35,14 @@ export async function retryPage(page: DocumentPage) {
   finally { await worker.terminate() }
 }
 
-export async function readDocument(file: File, progress: (message: string) => void): Promise<ImportDraft> {
+export async function readDocument(file: File, progress: (message: string) => void, imagesOnly = false): Promise<ImportDraft> {
   if (file.size > 32 * 1024 * 1024) throw new Error('请将文件拆分为每份 32 MB 以内再导入')
   const pages: DocumentPage[] = []
   const rows: ReviewRow[] = []
   let worker: Awaited<ReturnType<typeof ocrWorker>> | undefined
   async function addPage(image: string, number: number, text: string) {
     pages.push({ number, image })
+    if (imagesOnly) return
     const trustedText = !!text.trim()
     if (!trustedText) {
       progress(`正在本机识别第 ${number} 页`)
@@ -62,7 +64,7 @@ export async function readDocument(file: File, progress: (message: string) => vo
         for (let number = 1; number <= pdf.numPages; number++) {
           progress(`正在读取 PDF 第 ${number}/${pdf.numPages} 页`)
           const page = await pdf.getPage(number)
-          const text = await page.getTextContent()
+          const text = imagesOnly ? { items: [] } : await page.getTextContent()
           const plain = text.items.map(item => 'str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '').join('')
           const original = page.getViewport({ scale: 1 })
           const viewport = page.getViewport({ scale: Math.min(2, 1800 / Math.max(original.width, original.height)) })
@@ -100,13 +102,13 @@ export async function recognizeWithModel(config: LLMConfig, pages: DocumentPage[
     ] })
     const entries: unknown = JSON.parse((result.content || '').replace(/^\s*```(?:json)?|```\s*$/g, ''))
     if (!Array.isArray(entries) || !entries.length) throw new Error('未返回候选流水')
-    for (const entry of entries) {
+    for (const [index, entry] of entries.entries()) {
       if (!entry || typeof entry !== 'object') throw new Error('识别结果格式错误')
       const field = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : ''
-      rows.push({ location: `第 ${page.number} 页 · AI`, original: field(entry.note), reason: 'document',
+      const label = entries.length === 1 ? 'AI' : `AI ${index + 1}`
+      rows.push({ location: `第 ${page.number} 页 · ${label}`, original: field(entry.note), reason: 'document',
         date: field(entry.date), type: field(entry.type), amount: field(entry.amount), note: field(entry.note) })
     }
   }
   return rows
 }
-

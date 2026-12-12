@@ -4,6 +4,12 @@
 
 ---
 
+## 2026-12-12
+
+- 合并 [#52](https://github.com/Justin-Ju-0413/moneynote/pull/52)、[#53](https://github.com/Justin-Ju-0413/moneynote/pull/53)、[#54](https://github.com/Justin-Ju-0413/moneynote/pull/54)。各批合并前检查了最新提交的 quality、e2e 和文件差异，已由 #52 整合的 #29 与 #51 关闭。
+- v1.11 候选支持本机草稿续办、异常筛选、历史回执和部分撤销。数据库 v15 仅增加两张表，旧流水保留原样。见[实施记录](superpowers/plans/2026-12-12-import-history.md)。
+- 版本号、变更日志和 GitHub Release 分别维护。候选版本未打标签。
+
 ## 2026-08-11
 
 ### AI 学习进化本地识别（learningRules + 匹配链 + 关键词提炼）

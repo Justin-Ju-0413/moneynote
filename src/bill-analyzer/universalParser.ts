@@ -1,9 +1,12 @@
 import dayjs from 'dayjs'
+import customParseFormat from 'dayjs/plugin/customParseFormat'
 import type { BillTemplate, ColumnMapping, FilterRule } from '@/db/types'
 import type { RawBillRow, RowIssue } from '@/utils/import'
 import * as log from '@/utils/log'
 import { parseCSVLine } from '@/utils/csv'
 import { readXlsxGrid } from '@/utils/spreadsheet'
+
+dayjs.extend(customParseFormat)
 
 export interface ParseResult {
   source: string
@@ -100,7 +103,7 @@ export async function parseWithTemplate(
       const dir = directionMapping ? resolveDirection(cellValues[directionMapping.columnIndex] || '', directionMapping.transform)
         : amountMapping.transform?.signedAmount ? (amount < 0 ? 'expense' : 'income') : ''
       issues.push({ location, original: cellValues.join(' · '), reason, filtered,
-        date: normalizeDate(cellValues[dateMapping.columnIndex] || ''),
+        date: normalizeDate(cellValues[dateMapping.columnIndex] || '', dateMapping.transform?.dateFormat),
         amount: Number.isFinite(amount) ? String(Math.abs(amount)) : '', type: dir,
         note: cellValues[alignedMappings.find(m => m.role === 'note')?.columnIndex ?? -1] || '' })
     }
@@ -342,7 +345,11 @@ function parseAmount(raw: string, transform?: ColumnMapping['transform']): numbe
   return cleaned.trim() && Number.isFinite(Number(cleaned)) ? Number(cleaned) : NaN
 }
 
-function normalizeDate(raw: string, _dateFormat?: string): string {
+function normalizeDate(raw: string, dateFormat?: string): string {
+  if (dateFormat) {
+    const parsed = dayjs(raw.trim(), dateFormat, true)
+    if (parsed.isValid()) return parsed.format('YYYY-MM-DD')
+  }
   const match = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$/.exec(raw.trim())
   if (!match) return ''
   const iso = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`
@@ -350,17 +357,9 @@ function normalizeDate(raw: string, _dateFormat?: string): string {
 
 }
 
-function formatDate(date: Date, _dateFormat?: string): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  const hh = String(date.getHours()).padStart(2, '0')
-  const mm = String(date.getMinutes()).padStart(2, '0')
-  const ss = String(date.getSeconds()).padStart(2, '0')
-  if (hh === '00' && mm === '00' && ss === '00') {
-    return `${y}-${m}-${d}`
-  }
-  return `${y}-${m}-${d} ${hh}:${mm}:${ss}`
+function formatDate(date: Date, dateFormat?: string): string {
+  const value = dayjs(date)
+  return value.format(dateFormat || (value.format('HH:mm:ss') === '00:00:00' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm:ss'))
 }
 
 function resolveDirection(value: string, transform?: ColumnMapping['transform']): string {

@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react'
+import dayjs from 'dayjs'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card } from '@/components/ui/Card'
@@ -7,7 +8,9 @@ import { useToast } from '@/components/ui/toast-context'
 import { useLLMForm } from '@/hooks/useLLMForm'
 import { useBillImport } from '@/hooks/useBillImport'
 import { ImportReviewDialog } from '@/components/settings/ImportReviewDialog'
-import type { ImportDraft, ReviewLine } from '@/utils/importReview'
+import type { ReviewSession } from '@/db/repos/imports'
+import type { ReviewDecision } from '@/hooks/useBillImport'
+import { ImportManager } from '@/components/settings/ImportManager'
 import { ColumnMappingDialog } from '@/components/input/ColumnMappingDialog'
 import { CategoryManager } from '@/components/settings/CategoryManager'
 import { LearningRulesManager } from '@/components/settings/LearningRulesManager'
@@ -115,14 +118,13 @@ export function SettingsPage() {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const transactions = useLiveQuery(() => getAllTransactions()) || []
-  const transactionCount = transactions.length
+  const transactionCount = useLiveQuery(() => db.transactions.count()) ?? 0
   const cacheCount = useLiveQuery(() => db.classificationCache.count()) ?? 0
   const parseCacheCount = useLiveQuery(() => db.parseCache.count()) ?? 0
   const templates = (useLiveQuery(() => getAllTemplates()) ?? []) as BillTemplate[]
 
-  const [review, setReview] = useState<{ draft: ImportDraft; finish: (lines: ReviewLine[] | null) => void } | null>(null)
-  const billImport = useBillImport({ llmConfig: llm.draftLLMConfig, fileInputRef,
+  const [review, setReview] = useState<{ draft: ReviewSession; finish: (lines: ReviewDecision) => void } | null>(null)
+  const billImport = useBillImport({ fileInputRef,
     review: draft => new Promise(finish => setReview({ draft, finish })),
   })
 
@@ -133,32 +135,32 @@ export function SettingsPage() {
     }
     const cats = await db.categories.toArray()
     const categoryMap = Object.fromEntries(cats.map((c) => [c.id, c.name]))
-    const csv = exportToCSV(transactions, categoryMap)
-    downloadFile(csv, `moneynote_${new Date().toISOString().split('T')[0]}.csv`, 'text/csv;charset=utf-8')
+    const csv = exportToCSV(await getAllTransactions(), categoryMap)
+    downloadFile(csv, `moneynote_${dayjs().format('YYYY-MM-DD')}.csv`, 'text/csv;charset=utf-8')
     showToast('CSV 导出成功')
   }
 
-  const handleExportJSON = () => {
+  const handleExportJSON = async () => {
     if (transactionCount === 0) {
       showToast('暂无数据可导出', 'info')
       return
     }
-    const json = exportToJSON(transactions)
-    downloadFile(json, `moneynote_${new Date().toISOString().split('T')[0]}.json`, 'application/json')
+    const json = exportToJSON(await getAllTransactions())
+    downloadFile(json, `moneynote_${dayjs().format('YYYY-MM-DD')}.json`, 'application/json')
     showToast('JSON 导出成功')
   }
 
   const handleClearData = () => {
     setConfirmAction({
       title: '清除所有数据',
-      message: '确定要清除所有数据吗？此操作不可恢复！',
+      message: '确定清除交易、预算、导入草稿、历史回执与分类和解析缓存吗？已有备份仍将保留。',
       confirmText: '清除',
       danger: true,
       onConfirm: async () => {
-        await db.transactions.clear()
-        await db.budgets.clear()
-        await db.classificationCache.clear()
-        await db.parseCache.clear()
+        const tables = [db.transactions, db.budgets, db.classificationCache, db.parseCache, db.importBatches, db.importDrafts]
+        await db.transaction('rw', tables, async () => {
+          for (const table of tables) await table.clear()
+        })
         showToast('数据已清除')
       },
     })
@@ -179,7 +181,7 @@ export function SettingsPage() {
 
   const exportItems: SettingItem[] = [
     { title: '导出 CSV', desc: '导出为 Excel 可打开的表格文件', action: handleExportCSV },
-    { title: '导出 JSON', desc: '导出为备份文件，可用于恢复', action: handleExportJSON },
+    { title: '导出 JSON', desc: '仅导出交易明细。恢复账本请使用下方的数据备份', action: handleExportJSON },
   ]
 
   const dangerItems: SettingItem[] = [
@@ -191,7 +193,7 @@ export function SettingsPage() {
     },
     {
       title: '清除所有数据',
-      desc: '删除所有交易记录、预算和缓存，操作后不可恢复，建议先备份',
+      desc: '删除交易、预算、导入草稿和历史、分类和解析缓存，建议先备份',
       action: handleClearData,
       danger: true,
     },
@@ -281,6 +283,8 @@ export function SettingsPage() {
               </div>
             </Card>
 
+            {!review && <ImportManager busy={billImport.isImporting} onResume={billImport.resume} />}
+
             {/* 数据备份 */}
             <BackupCard />
           </div>
@@ -320,10 +324,10 @@ export function SettingsPage() {
 
       {/* 导入结果详情 */}
       {review && <ImportReviewDialog draft={review.draft} config={llm.draftLLMConfig} onFinish={lines => { review.finish(lines); setReview(null) }} />}
-      <ImportResultDialog
+      {billImport.importResult && <ImportResultDialog
         result={billImport.importResult}
         onClose={billImport.clearResult}
-      />
+      />}
 
       {/* 列映射确认对话框 */}
       <ColumnMappingDialog

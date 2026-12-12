@@ -4,6 +4,9 @@ import type { ImportTransaction } from './billClassifier'
 import type { RowIssue } from './import'
 
 export interface ReviewRow extends RowIssue {
+  rowId?: string
+  category?: string
+  time?: string
   transaction?: ImportTransaction
   decision?: 'keep' | 'skip'
 }
@@ -22,15 +25,25 @@ export interface ReviewLine {
   comparison?: ImportTransaction
 }
 
+export function fallbackCategory(type: string) {
+  return type === 'income' ? 'income_other' : 'other'
+}
+
 export function asTransaction(row: ReviewRow): ImportTransaction | undefined {
   const amount = Number(row.amount)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date) || dayjs(row.date).format('YYYY-MM-DD') !== row.date
-    || !Number.isFinite(amount) || amount <= 0 || !['income', 'expense'].includes(row.type)) return
-  return { ...row.transaction, amount, date: row.date, type: row.type as 'expense' | 'income',
-    note: row.note, category: row.transaction?.category || 'other' }
+    || !Number.isSafeInteger(Math.round(amount * 100)) || amount <= 0 || Math.round(amount * 100) / 100 !== amount
+    || !['income', 'expense'].includes(row.type)) return
+  return { amount, date: row.date, type: row.type as 'expense' | 'income',
+    time: row.time ?? row.transaction?.time, note: row.note,
+    category: row.category || row.transaction?.category || fallbackCategory(row.type) }
 }
-export async function existingForRows(rows: ReviewRow[]) {
-  const dates = [...new Set(rows.map(row => row.date).filter(Boolean))]
+export function dateKey(rows: ReviewRow[]) {
+  return [...new Set(rows.map(row => row.date).filter(Boolean))].sort().join('|')
+}
+export async function existingForRows(rows: ReviewRow[] | string) {
+  const key = typeof rows === 'string' ? rows : dateKey(rows)
+  const dates = key ? key.split('|') : []
   return db.transactions.where('date').anyOf(dates).toArray()
 }
 export function reviewLines(rows: ReviewRow[], existing: ImportTransaction[]): ReviewLine[] {
@@ -58,4 +71,3 @@ export function reviewLines(rows: ReviewRow[], existing: ImportTransaction[]): R
     return { row, status: '新增', transaction }
   })
 }
-

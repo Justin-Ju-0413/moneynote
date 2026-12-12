@@ -1,0 +1,106 @@
+import { test, expect, type Page } from '@playwright/test'
+
+async function data(page: Page) {
+  await page.goto('/settings')
+  await page.getByRole('tab', { name: '数据', exact: true }).click()
+}
+
+const file = 'e2e/fixtures/bills/alipay.csv'
+
+test('刷新后续办，保留分类与修改。撤销预览失效时要求重新确认', async ({ page, context }) => {
+  await data(page)
+  await page.getByLabel('选择账单文件').setInputFiles(file)
+  const review = page.getByRole('dialog', { name: '核对账单' })
+  await review.getByLabel('显示全部流水').check()
+  await review.getByLabel('交易说明').first().fill('一份早餐')
+  await review.getByLabel('交易分类').first().selectOption('shopping')
+  await expect(review.getByText('已保存至本机')).toBeVisible()
+  await page.reload()
+  await page.getByRole('tab', { name: '数据', exact: true }).click()
+  await page.getByRole('button', { name: '继续核对' }).click()
+  await review.getByLabel('显示全部流水').check()
+  await expect(review.getByLabel('交易说明').first()).toHaveValue('一份早餐')
+  await expect(review.getByLabel('交易分类').first()).toHaveValue('shopping')
+  await review.getByRole('button', { name: '确认入账' }).click()
+  await expect(page.getByRole('dialog', { name: '导入结果' })).toBeVisible()
+  await data(page)
+  await page.getByRole('button', { name: '查看回执' }).click()
+  const receipt = page.getByRole('dialog', { name: '导入回执' })
+  await receipt.getByText(/逐行回执/).click()
+  await receipt.getByRole('button', { name: /查看交易/ }).first().click()
+  await expect(receipt.getByText('一份早餐')).toBeVisible()
+  await receipt.getByRole('button', { name: '撤销这批导入' }).click()
+  const preview = page.getByRole('dialog', { name: '撤销预览' })
+  await expect(preview.getByText('可撤销 2 笔')).toBeVisible()
+
+  const other = await context.newPage()
+  await other.goto('/history')
+  await other.getByText('一份早餐').click()
+  const edit = other.getByRole('dialog', { name: '编辑记录' })
+  await edit.locator('input[type="text"]').fill('修改后保留')
+  await edit.getByRole('button', { name: '保存' }).click()
+  await expect(other.getByText('修改后保留')).toBeVisible()
+  await preview.getByRole('button', { name: '确认撤销' }).click()
+  await expect(receipt.getByRole('alert')).toContainText('重新预览')
+  await receipt.getByRole('button', { name: '撤销这批导入' }).click()
+  await expect(preview.getByText('可撤销 1 笔')).toBeVisible()
+  await expect(preview.getByText(/保留已修改 1 笔/)).toBeVisible()
+  await preview.getByRole('button', { name: '确认撤销' }).click()
+  await expect(preview).not.toBeVisible()
+  await expect(other.getByText('修改后保留')).toBeVisible()
+  await expect(other.getByText('示例兼职')).toHaveCount(0)
+  await page.getByRole('button', { name: '查看回执' }).click()
+  await expect(receipt.getByText(/已撤销 1 笔/)).toBeVisible()
+  await expect(receipt.getByRole('button', { name: '撤销这批导入' })).toHaveCount(0)
+})
+
+test('草稿按内容识别，多个草稿可并存且丢弃须二次确认', async ({ page }) => {
+  await data(page)
+  const input = page.getByLabel('选择账单文件')
+  for (const path of [file, file, 'e2e/fixtures/bills/wechat-review.xlsx']) {
+    await input.setInputFiles(path)
+    await page.getByRole('button', { name: '稍后继续' }).click()
+    await expect(page.getByRole('dialog', { name: '核对账单' })).toHaveCount(0)
+  }
+  await expect(page.getByRole('button', { name: '继续核对' })).toHaveCount(2)
+  await page.getByRole('button', { name: '丢弃草稿' }).first().click()
+  const confirm = page.getByRole('dialog', { name: '丢弃导入草稿' })
+  await confirm.getByRole('button', { name: '取消' }).click()
+  await expect(confirm).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '继续核对' })).toHaveCount(2)
+  await page.getByRole('button', { name: '丢弃草稿' }).first().click()
+  await confirm.getByRole('button', { name: '确认丢弃' }).click()
+  await expect(page.getByRole('button', { name: '继续核对' })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: '查看回执' })).toHaveCount(0)
+})
+
+test('500 行账单只渲染当前页，异常可以按类型筛选', async ({ page }) => {
+  await data(page)
+  const lines = ['交易时间,交易分类,交易对方,商品说明,收/支,金额,交易状态']
+  for (let i = 1; i <= 500; i++) {
+    lines.push(`${i === 499 ? '错误' : '2026-07-12 10:30:00'},餐饮,餐厅,午餐${i},支出,${i === 500 ? '无效' : i},交易成功`)
+  }
+  await page.getByLabel('选择账单文件').setInputFiles({
+    name: 'alipay.csv', mimeType: 'text/csv', buffer: Buffer.from(lines.join('\n')),
+  })
+  const review = page.getByRole('dialog', { name: '核对账单' })
+  await expect(review.getByText(/待核对 2 笔/)).toBeVisible()
+  await review.getByRole('button', { name: '下一条异常' }).click()
+  await expect(review.getByText(/第 500 行 · 待核对/).locator('..')).toBeFocused()
+  await review.getByRole('button', { name: '下一条异常' }).click()
+  await expect(review.getByText(/第 501 行 · 待核对/).locator('..')).toBeFocused()
+  await review.getByLabel('筛选异常').selectOption('invalid_date')
+  await expect(review.getByLabel('交易日期')).toHaveCount(1)
+  await review.getByRole('button', { name: '跳过此行' }).click()
+  await review.getByRole('button', { name: '跳过此行' }).click()
+  await review.getByLabel('显示全部流水').check()
+  await expect(review.getByLabel('交易金额')).toHaveCount(20)
+  await review.getByRole('button', { name: '下一页' }).click()
+  await expect(review.getByLabel('交易金额').first()).toHaveValue('21')
+  await review.getByRole('button', { name: '确认入账' }).click()
+  const result = page.getByRole('dialog', { name: '导入结果' })
+  await expect(result.getByText('498 笔', { exact: true })).toBeVisible()
+  await result.getByText(/逐行回执/).click()
+  await result.getByLabel('筛选回执').selectOption('异常')
+  await expect(result.getByText(/第 50[01] 行 · 用户跳过/)).toHaveCount(2)
+})
