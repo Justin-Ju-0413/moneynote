@@ -111,6 +111,46 @@ describe('useChat（本地 NLP 路径）', () => {
     expect(await db.learningRules.where('merchant').equals('打车').count()).toBeGreaterThanOrEqual(1)
   })
 
+  it('规则和流水必须随确认卡片一起提交，回执失败时两者都回滚', async () => {
+    const { result } = renderHook(() => useChat())
+    await act(async () => { await result.current.sendMessage('测试商户奶茶20') })
+    await waitFor(() => expect(result.current.messages).toHaveLength(2))
+    const id = result.current.messages[1].id!
+    const write = vi.spyOn(db.learningRules, 'put')
+    const update = vi.spyOn(db.chatMessages, 'update').mockRejectedValueOnce(new Error('receipt failed'))
+    try {
+      await act(async () => { await expect(result.current.confirmCard(id)).rejects.toThrow('receipt failed') })
+      expect(write).toHaveBeenCalledBefore(update)
+      expect(await db.transactions.count()).toBe(0)
+      expect(await db.learningRules.count()).toBe(0)
+      expect((await db.chatMessages.get(id))?.card?.status).toBe('pending')
+    } finally {
+      update.mockRestore()
+      write.mockRestore()
+    }
+  })
+
+  it('学习写入失败时仅保存一笔交易，回执说明分类未记住', async () => {
+    const { result } = renderHook(() => useChat())
+    await act(async () => { await result.current.sendMessage('测试商户奶茶20') })
+    await waitFor(() => expect(result.current.messages).toHaveLength(2))
+    const id = result.current.messages[1].id!
+    const put = vi.spyOn(db.learningRules, 'put').mockRejectedValueOnce(new Error('rule failed'))
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await act(async () => { await result.current.confirmCard(id) })
+      await act(async () => { await result.current.confirmCard(id) })
+      expect(await db.transactions.count()).toBe(1)
+      expect(await db.learningRules.count()).toBe(0)
+      const saved = await db.chatMessages.get(id)
+      expect(saved?.card?.status).toBe('confirmed')
+      expect(saved?.content).toContain('未能记住')
+    } finally {
+      put.mockRestore()
+      warning.mockRestore()
+    }
+  })
+
   it('重复确认不重复落库（非 pending 直接返回）', async () => {
     const { result } = renderHook(() => useChat())
     await act(async () => { await result.current.sendMessage('打车15') })
