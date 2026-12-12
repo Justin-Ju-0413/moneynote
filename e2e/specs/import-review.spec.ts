@@ -39,3 +39,31 @@ test('取消、重新导入和外部快照恢复', async ({ page, browser }) => 
   } finally { await fresh.close() }
 })
 
+test('混合 PDF 逐页本地识别、断网重用截图识别资源', async ({ page, context }) => {
+  test.setTimeout(100000)
+  const external: string[] = []
+  await settings(page)
+  const origin = new URL(page.url()).origin
+  page.on('request', req => { if (req.url().startsWith('http') && new URL(req.url()).origin !== origin) external.push(req.url()) })
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+  await page.reload()
+  await page.getByRole('tab', { name: '数据', exact: true }).click()
+  const input = page.getByLabel('选择账单文件')
+  await input.setInputFiles('e2e/fixtures/bills/mixed.pdf')
+  const dialog = page.getByRole('dialog', { name: '核对账单' })
+  await expect(dialog).toBeVisible({ timeout: 40000 })
+  await expect(dialog.getByText(/收入 ¥500.00/)).toBeVisible()
+  await expect(dialog.getByLabel('交易金额')).toHaveValue('18.50')
+  await dialog.getByRole('button', { name: '保留为新交易' }).click()
+  await expect(dialog.getByText(/支出 ¥18.50/)).toBeVisible()
+  await dialog.getByRole('button', { name: '确认入账' }).click()
+  await expect(page.getByRole('dialog', { name: '导入结果' })).toBeVisible()
+  await settings(page)
+  await context.setOffline(true)
+  await input.setInputFiles('e2e/fixtures/bills/receipt.png')
+  await expect(dialog).toBeVisible({ timeout: 40000 })
+  await dialog.getByLabel('显示全部流水').check()
+  await expect(dialog.getByLabel('交易金额')).toHaveValue('18.50')
+  expect(external).toEqual([])
+})
+
