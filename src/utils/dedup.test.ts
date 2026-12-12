@@ -173,3 +173,9 @@ describe('detectDuplicates 分桶与剪枝（C2-b）', () => {
     expect(pairs[0].similarity).toBe(1)
   })
 })
+
+it('不同收支方向即使金额、日期和说明相同也不进入精确或模糊候选', () => {
+  for (const note of ['咖啡', '咖啡店']) {
+    expect(detectDuplicates([tx({ id: 1, note: '咖啡' }), tx({ id: 2, type: 'income', category: 'refund', note })])).toEqual([])
+  }
+})

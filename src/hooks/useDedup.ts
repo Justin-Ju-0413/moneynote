@@ -1,3 +1,6 @@
+import Dexie from 'dexie'
+import { changedMessage, entryFields, removeEntries, writeTables } from '@/db/repos/commands'
+import { contentKey } from '@/utils/hash'
 import { useCallback } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/db'
@@ -6,6 +9,10 @@ import { detectDuplicates, DEFAULT_DEDUP_STRATEGY } from '@/utils/dedup'
 import { getAllTransactions } from '@/db/repos/transactions'
 
 // 模糊去重审核 hook
+function signature(a: Transaction, b: Transaction) {
+  return contentKey([a,b].sort((x,y) => x.id! - y.id!).map(entryFields))
+}
+
 export function useDedup() {
   // The history page only needs entries with unresolved matches. A complete scan
   // is reserved for the explicit "重新检测" action below.
@@ -17,7 +24,7 @@ export function useDedup() {
       const rows = await db.transactions.bulkGet(ids)
       rows.forEach((tx, i) => { if (tx) txMap.set(ids[i], tx) })
     }
-    return { txMap, pendingRecords: pending.filter(r => txMap.has(r.entryAId) && txMap.has(r.entryBId)) }
+    return { txMap, pendingRecords: pending.filter(r => txMap.has(r.entryAId) && txMap.has(r.entryBId) && txMap.get(r.entryAId)?.type === txMap.get(r.entryBId)?.type) }
   }), [])
 
   // 确保默认策略存在
@@ -31,19 +38,19 @@ export function useDedup() {
 
   // 运行查重：清掉旧 PENDING，写入新检测到的重复对
   const detect = useCallback(async (): Promise<number> => {
-    await ensureDefaultStrategy()
-    const allTxs = await getAllTransactions()
-    const records = detectDuplicates(allTxs)
-
-    await db.transaction('rw', db.dedupRecords, async () => {
-      // 清除旧的待审记录（已处理的保留留痕）
+    const strategy = await ensureDefaultStrategy()
+    return db.transaction('rw', db.transactions, db.dedupRecords, async () => {
+      const all = await getAllTransactions()
+      const map = new Map(all.map(t => [t.id, t]))
+      const ignored = new Set((await db.dedupRecords.where('status').equals('IGNORED').toArray()).map(r => r.snapshot))
+      const found = detectDuplicates(all, strategy)
+      const records = (await Dexie.waitFor(Promise.all(found.map(async r => ({
+        ...r, snapshot: await signature(map.get(r.entryAId)!, map.get(r.entryBId)!),
+      }))))).filter(r => !ignored.has(r.snapshot))
       await db.dedupRecords.where('status').equals('PENDING').delete()
-      if (records.length > 0) {
-        await db.dedupRecords.bulkAdd(records)
-      }
+      if (records.length) await db.dedupRecords.bulkAdd(records)
+      return records.length
     })
-
-    return records.length
   }, [ensureDefaultStrategy])
 
   // 处理一个重复对：按动作删除/合并对应交易，并更新记录状态。返回被删除的交易以便撤销。
@@ -55,19 +62,17 @@ export function useDedup() {
         : action === 'DELETE_B' || action === 'MERGE_KEEP_A' ? record.entryBId
           : null
 
-    let deleted: Transaction | null = null
-    if (deleteId !== null) {
-      deleted = (await db.transactions.get(deleteId)) ?? null
-      await db.transactions.delete(deleteId)
-    }
-
-    const status = action === 'IGNORE' ? 'IGNORED' : action.startsWith('MERGE') ? 'MERGED' : 'DELETED'
-    await db.dedupRecords.update(record.id, {
-      status,
-      action,
-      handleTime: Date.now(),
+    return db.transaction('rw', writeTables(), async () => {
+      const current = await db.dedupRecords.get(record.id!)
+      if (!current || current.status !== 'PENDING' || current.snapshot !== record.snapshot ||
+        current.entryAId !== record.entryAId || current.entryBId !== record.entryBId) throw new Error(changedMessage)
+      const [a,b] = await db.transactions.bulkGet([current.entryAId, current.entryBId])
+      if (!a || !b || a.type !== b.type || current.snapshot !== await Dexie.waitFor(signature(a,b))) throw new Error(changedMessage)
+      if (deleteId !== null) await removeEntries([deleteId], current.id)
+      const status = action === 'IGNORE' ? 'IGNORED' : action.startsWith('MERGE') ? 'MERGED' : 'DELETED'
+      await db.dedupRecords.update(record.id!, { status, action, handleTime: Date.now() })
+      return deleteId === null ? null : deleteId === a.id ? a : b
     })
-    return deleted
   }, [])
 
   const clearPending = useCallback(async () => {

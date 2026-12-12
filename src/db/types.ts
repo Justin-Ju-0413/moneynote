@@ -150,6 +150,7 @@ export interface DedupRecord {
   similarity: number
   status: DedupStatus
   action: DedupAction | null
+  snapshot?: string
   detectTime: number
   handleTime?: number
 }

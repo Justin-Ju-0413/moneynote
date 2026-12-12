@@ -34,6 +34,9 @@ beforeEach(async () => {
 })
 
 describe('repos/transactions', () => {
+  beforeEach(async () => {
+    await db.categories.add({ id: 'food', name: '餐饮', type: 'expense', sortOrder: 1, isBuiltIn: true, keywords: [], icon: 'food', color: '#000' })
+  })
   it('getRecentTransactions 按 date 倒序 + limit', async () => {
     await db.transactions.bulkAdd([
       tx({ id: 1, date: '2026-07-01' }),

@@ -1,4 +1,5 @@
 import { db } from '@/db'
+import { changedMessage, checkEntry, invalidateTargets, removeEntries, requireCurrent, writeTables } from './commands'
 import { cents } from '@/utils/ledger'
 import { transactionMatcher } from '@/utils/transactionFilter'
 import type { Transaction } from '@/db/types'
@@ -36,16 +37,32 @@ export function getTransactionsByTypeInRange(
 export async function addTransaction(
   data: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>,
 ): Promise<number | undefined> {
-  const now = Date.now()
-  return db.transactions.add({ ...data, createdAt: now, updatedAt: now })
+  return db.transaction('rw', db.transactions, db.categories, async () => {
+    const now = Date.now()
+    const tx = { ...data, createdAt: now, updatedAt: now }
+    await checkEntry(tx)
+    return db.transactions.add(tx)
+  })
 }
 
-export async function updateTransaction(id: number, data: Partial<Transaction>): Promise<number | undefined> {
-  return db.transactions.update(id, { ...data, updatedAt: Date.now() })
+export function updateTransaction(id: number, data: Partial<Transaction>, expected?: Transaction) {
+  return db.transaction('rw', writeTables(), async () => {
+    const old = expected ? await requireCurrent(expected) : await db.transactions.get(id)
+    if (!old || old.id !== id) throw new Error(changedMessage)
+    const tx = { ...old, ...data, id, createdAt: old.createdAt, importBatchId: old.importBatchId,
+      updatedAt: Math.max(Date.now(), old.updatedAt + 1) }
+    await checkEntry(tx)
+    await db.transactions.put(tx)
+    await invalidateTargets([id])
+    return 1
+  })
 }
 
-export async function deleteTransaction(id: number): Promise<void> {
-  await db.transactions.delete(id)
+export function deleteTransaction(id: number, expected?: Transaction) {
+  return db.transaction('rw', writeTables(), async () => {
+    if (expected && (await requireCurrent(expected)).id !== id) throw new Error(changedMessage)
+    await removeEntries([id])
+  })
 }
 
 /** 某分类下的交易数（删除分类前检查用） */
