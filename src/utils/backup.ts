@@ -1,7 +1,7 @@
 // 数据备份：自动/手动快照，防止 IndexedDB 意外丢失
 // 自动备份通过对核心表挂 Dexie 钩子 + 防抖实现
 import { db } from '@/db'
-import type { BackupRecord, ImportBatch } from '@/db/types'
+import type { BackupRecord, ImportBatch, MonthClosure, Transaction } from '@/db/types'
 
 // 参与备份的表（缓存类 classificationCache/parseCache 可再生，不计入）
 const BACKUP_TABLES = [
@@ -109,6 +109,26 @@ function validBatch(batch: ImportBatch) {
     totals['规则过滤'] === batch.filtered && totals['重复跳过'] === batch.skipped
 }
 
+function validClosure(row: MonthClosure) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(row.month) || !Number.isSafeInteger(row.version) || row.version < 1 ||
+    !Number.isFinite(row.createdAt) || !/^[a-f0-9]{64}$/.test(row.signature) ||
+    !Array.isArray(row.entries) || !row.totals || row.entries.length !== row.totals.count || row.totals.pending !== 0 ||
+    typeof row.text !== 'string' || !row.budgets || !row.categories ||
+    Object.values(row.categories).some(n => typeof n !== 'string') || Object.values(row.budgets).some(v => !Number.isSafeInteger(v))) return false
+  const ids = new Set<number>()
+  let income = 0, expense = 0, refund = 0
+  for (const item of row.entries) {
+    if (!item || !Number.isSafeInteger(item.id) || ids.has(item.id) || !Number.isSafeInteger(item.amount) ||
+      !['expense','income'].includes(item.type) || typeof item.category !== 'string' || !/^[a-f0-9]{64}$/.test(item.signature) ||
+      typeof item.date !== 'string' || !item.date.startsWith(row.month+'-')) return false
+    ids.add(item.id)
+    if (item.type === 'income') income += item.amount
+    else expense += item.amount
+    if (item.amount < 0) refund -= item.amount
+  }
+  return row.totals.income === income && row.totals.expense === expense && row.totals.refund === refund
+}
+
 export function parseBackupFile(text: string): BackupPayload {
   const data = JSON.parse(text)
   if (data?.version !== 1 || !Number.isFinite(data.createdAt) || !Array.isArray(data.tables?.transactions)) {
@@ -129,11 +149,14 @@ export function parseBackupFile(text: string): BackupPayload {
   for (const batch of data.tables.importBatches ?? []) {
     if (!validBatch(batch)) throw new Error('备份中有无效导入回执')
   }
-  const index = new Map(data.tables.transactions.map((tx: import('@/db/types').Transaction) => [tx.id,tx] as const))
+  const index = new Map<number | undefined, Transaction>(data.tables.transactions.map((tx: Transaction) => [tx.id,tx] as const))
+  for (const closure of data.tables.monthClosures ?? []) {
+    if (!validClosure(closure)) throw new Error('备份中有无效月结版本')
+  }
   const used = new Map<number,number>()
   for (const l of data.tables.refundLinks ?? []) {
-    const r = index.get(l.refundId) as import('@/db/types').Transaction | undefined
-    const x = index.get(l.expenseId) as import('@/db/types').Transaction | undefined
+    const r = index.get(l.refundId)
+    const x = index.get(l.expenseId)
     const total = (used.get(l.expenseId) ?? 0) + l.amountCents
     if (!r || !x || r.type !== 'income' || x.type !== 'expense' || r.date < x.date ||
         !Number.isSafeInteger(l.amountCents) || l.amountCents <= 0 || Math.round(r.amount*100) !== l.amountCents ||

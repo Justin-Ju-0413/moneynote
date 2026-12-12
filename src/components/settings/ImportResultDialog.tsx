@@ -96,7 +96,7 @@ export function ImportResultDialog({ result, onClose, history = false }: {
           <p>保留已修改 {preview.changed} 笔 · 已删除 {preview.missing} 笔</p>
           <p>收入减少 {money(preview.incomeCents)} · 支出减少 {money(preview.expenseCents)}</p>
         </div>
-        <p>仅删除本批新增且未改动的交易。确认后无法直接恢复，导入回执会保留。</p>
+        <p>仅删除本批新增、未改动且没有关联退款的交易。确认后无法直接恢复，导入回执会保留。</p>
         <div className="flex gap-2">
           <Button className="flex-1" variant="secondary" disabled={busy} onClick={() => setPreview(null)}>返回回执</Button>
           <Button className="flex-1" variant="danger" disabled={busy || !preview.removable.length} onClick={() => undo(true)}>确认撤销</Button>

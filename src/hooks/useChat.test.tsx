@@ -58,6 +58,15 @@ describe('useChat（本地 NLP 路径）', () => {
     await waitFor(() => expect(result.current.aiEnabled).toBe(false))
   })
 
+  it('离线询问本月花了多少，使用当前统计且不写入新交易', async () => {
+    await db.transactions.add({date: (await import('dayjs')).default().format('YYYY-MM-DD'), amount: 19.25, type:'expense',category:'food',createdAt:1,updatedAt:1})
+    const {result}=renderHook(()=>useChat())
+    await act(async()=>{await result.current.sendMessage('本月花了多少')})
+    await waitFor(()=>expect(result.current.messages.at(-1)?.content).toContain('净支出 ¥19.25'))
+    expect(await db.transactions.count()).toBe(1)
+    expect(runChatMock).not.toHaveBeenCalled()
+  })
+
   it('本地 NLP 命中「打车15」→ 免 LLM 产出 pending 确认卡', async () => {
     const { result } = renderHook(() => useChat())
     await act(async () => { await result.current.sendMessage('打车15') })

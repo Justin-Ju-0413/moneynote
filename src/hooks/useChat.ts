@@ -79,8 +79,19 @@ function toParsed(t: LLMParseResult, rawInput: string): ParsedTransaction {
   }
 }
 
-// AI 未启用时的本地回退:仅 record(本地 NLP)+ 提示
-async function localNlpFallback(content: string): Promise<ChatIntentResult> {
+// 离线记账和常用收支查询都在本机完成。
+async function localNlpFallback(content: string, context: ChatContext): Promise<ChatIntentResult> {
+  if (/^(今天|今日|这个月|本月|上月|上个月).*?(花|支出|消费|收入|结余|剩余).*?(多少|几元|多少钱|[?？])/.test(content)) {
+    const today = /^今/.test(content)
+    const last = /^上/.test(content)
+    if ((today || last) && /收入|结余|剩余/.test(content)) {
+      return { intent: 'query', reply: '请在统计中选择对应日期查看收入和结余。' }
+    }
+    const value = today ? context.todayExpense : last ? context.lastMonthExpense : context.monthExpense
+    const answer = (today ? '今日' : last ? '上月' : '本月')+'净支出 ¥'+value.toFixed(2)
+    return { intent: 'query', reply: today || last ? answer :
+      answer+'，收入 ¥'+context.monthIncome.toFixed(2)+'，结余 ¥'+(context.monthIncome-value).toFixed(2)+'。' }
+  }
   const p = await parseInput(content)
   if (p.amount !== null) {
     return {
@@ -94,7 +105,7 @@ async function localNlpFallback(content: string): Promise<ChatIntentResult> {
   }
   return {
     intent: 'chat',
-    reply: 'AI 未启用,我只能本地解析记账。请在设置里配置 AI 后体验查询、修改、删除等能力。',
+    reply: 'AI 未启用，可以直接记账，或问「本月花了多少」。对话修改和删除需要在设置里启用 AI。',
   }
 }
 
@@ -145,7 +156,7 @@ export function useChat() {
           }
         }
       } else {
-        intentResult = await localNlpFallback(content)
+        intentResult = await localNlpFallback(content, context)
       }
 
       const assistantMsg = buildAssistantMessage(content, intentResult, errorMsg, context)

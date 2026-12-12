@@ -35,7 +35,7 @@ export function ChatInput({ onSend, sending, onHistory }: Props) {
 
   return (
     <div className="composer">
-      <button aria-label="历史对话" onClick={onHistory} className="flex size-9 shrink-0 items-center justify-center text-accent"><MessageSquareText size={20}/></button>
+      <button aria-label="打开助手" onClick={onHistory} className="flex size-9 shrink-0 items-center justify-center text-accent"><MessageSquareText size={20}/></button>
       <textarea
         ref={ref}
         value={value}

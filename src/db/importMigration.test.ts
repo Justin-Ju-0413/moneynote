@@ -29,3 +29,22 @@ it('从 v14 升级保留原交易、预算、分类、设置、学习规则和�
     expect(await next.importDrafts.count()).toBe(0)
   } finally { next.close() }
 })
+
+it('v15 迁移后保留原有批次、草稿和主键，不自动关联历史退款', async () => {
+  await Dexie.delete('MoneyNoteDB')
+  const old = new Dexie('MoneyNoteDB')
+  old.version(15).stores({transactions:'++id, date, category, type, note, [type+date], [date+amount+note]',
+    importDrafts:'id, &fileHash, updatedAt', importBatches:'id, createdAt'})
+  await old.table('transactions').add({id:111,type:'income',amount:30,category:'refund',date:'2026-07-02',importBatchId:'old'})
+  await old.table('importDrafts').add({id:'draft',fileHash:'test',revision:3,updatedAt:2})
+  await old.table('importBatches').add({id:'old',createdAt:1})
+  old.close()
+  const next = new AppDB()
+  try {
+    await next.open()
+    expect((await next.transactions.get(111))?.importBatchId).toBe('old')
+    expect((await next.importDrafts.get('draft'))?.revision).toBe(3)
+    expect((await next.importBatches.get('old'))?.createdAt).toBe(1)
+    for (const table of [next.refundLinks,next.reviewDecisions,next.monthClosures]) expect(await table.count()).toBe(0)
+  } finally {next.close()}
+})

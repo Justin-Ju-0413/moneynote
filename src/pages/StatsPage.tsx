@@ -1,3 +1,5 @@
+import { formatAmount } from '@/utils/format'
+import { historyUrl } from '@/utils/ledger'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { PeriodSwitcher } from '@/components/stats/PeriodSwitcher'
 import { CategoryPieChart } from '@/components/stats/CategoryPieChart'
@@ -29,18 +31,18 @@ export function StatsPage() {
 
         <Card>
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div>
+            <Link to={historyUrl(...dateRange,'expense')}>
               <p className="text-xs text-text-muted mb-2">支出</p>
-              <p className="break-all text-base sm:text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-expense">¥{stats.totalExpense.toFixed(2)}</p>
-            </div>
-            <div>
+              <p className="break-all text-base sm:text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-expense">{formatAmount(stats.totalExpense)}</p>
+            </Link>
+            <Link to={historyUrl(...dateRange,'income')}>
               <p className="text-xs text-text-muted mb-2">收入</p>
-              <p className="break-all text-base sm:text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-income">¥{stats.totalIncome.toFixed(2)}</p>
-            </div>
-            <div>
+              <p className="break-all text-base sm:text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-income">{formatAmount(stats.totalIncome)}</p>
+            </Link>
+            <Link to={historyUrl(...dateRange)}>
               <p className="text-xs text-text-muted mb-2">结余</p>
-              <p className="break-all text-base sm:text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-text">¥{stats.netIncome.toFixed(2)}</p>
-            </div>
+              <p className="break-all text-base sm:text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-text">{formatAmount(stats.netIncome)}</p>
+            </Link>
           </div>
           <div className="mt-4 flex items-center justify-between border-t border-primary-200 pt-3">
             <p className="text-xs text-text-muted">{stats.count} 笔支出 · {stats.incomeCount} 笔收入</p>
@@ -56,7 +58,7 @@ export function StatsPage() {
         )}
 
         <div className="md:grid md:grid-cols-2 md:gap-5 lg:gap-6">
-          <CategoryPieChart data={stats.byCategory} total={stats.totalExpense} previous={previousByCategory} />
+          <CategoryPieChart range={dateRange} data={stats.byCategory} total={stats.totalExpense} previous={previousByCategory} />
           <TrendLineChart data={stats.byDate} dateRange={dateRange} />
         </div>
       </div>

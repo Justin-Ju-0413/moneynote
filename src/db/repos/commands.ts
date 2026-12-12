@@ -48,12 +48,13 @@ export async function removeEntries(ids: number[], exceptRecord?: number) {
 }
 
 export function restoreEntry(tx: Transaction) {
-  return db.transaction('rw', db.transactions, db.categories, db.importBatches, async () => {
+  return db.transaction('rw', db.transactions, db.categories, db.importBatches, db.reviewDecisions, async () => {
     await checkEntry(tx)
     if (tx.importBatchId) {
       const batch = await db.importBatches.get(tx.importBatchId)
       if (!batch || batch.undo) throw new Error(changedMessage)
     }
     await db.transactions.add(tx)
+    await db.reviewDecisions.where('month').equals(tx.date.slice(0,7)).filter(d=>d.action==='merge' && d.key.split(':')[1]?.split(',').includes(String(tx.id))).delete()
   })
 }

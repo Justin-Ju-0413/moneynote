@@ -1,7 +1,7 @@
 import { useMemo, useRef, type ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { Transaction } from '@/db/types'
-import { TransactionItem, TRANSACTION_ITEM_HEIGHT } from './TransactionItem'
+import { TransactionItem, TRANSACTION_ITEM_HEIGHT, type RowMarker } from './TransactionItem'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { formatDate } from '@/utils/format'
 import { cents, yuan } from '@/utils/ledger'
@@ -12,6 +12,7 @@ const OVERSCAN = 8
 
 interface TransactionListProps {
   transactions: Transaction[]
+  markers?: Map<number, RowMarker>
   onItemClick?: (transaction: Transaction) => void
   showDate?: boolean
   /** 挂在虚拟列表之后的滚动容器内（明细页触底加载哨兵用） */
@@ -23,7 +24,7 @@ type VirtualRow =
   | { kind: 'header'; key: string; date: string; expenseTotal: number; incomeTotal: number }
   | { kind: 'item'; key: string; tx: Transaction; first: boolean; last: boolean }
 
-export function TransactionList({ transactions, onItemClick, showDate = true, footer }: TransactionListProps) {
+export function TransactionList({ transactions, markers, onItemClick, showDate = true, footer }: TransactionListProps) {
   const scrollRef = useRef<HTMLDivElement>(null)
 
   const rows = useMemo<VirtualRow[]>(() => {
@@ -101,6 +102,7 @@ export function TransactionList({ transactions, onItemClick, showDate = true, fo
               ) : (
                 <TransactionItem
                   transaction={row.tx}
+                  marker={markers?.get(row.tx.id!)}
                   onClick={() => onItemClick?.(row.tx)}
 
                 />

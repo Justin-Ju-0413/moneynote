@@ -34,6 +34,15 @@ export function relevantDraft(d: SavedDraft, month: string) {
   return d.rows.some(row => row.date.startsWith(month)) || !d.rows.some(row => /^\d{4}-\d\d-\d\d$/.test(row.date))
 }
 
+export function deferDraft(draft: SavedDraft, month: string) {
+  return db.transaction('rw',db.importDrafts,db.reviewDecisions,async () => {
+    const current=await db.importDrafts.get(draft.id)
+    if (!current || current.revision!==draft.revision) throw new Error(changedMessage)
+    await db.reviewDecisions.put({key:'draft:'+month+':'+draft.id,month,action:'dismiss',
+      signature:String(draft.revision),createdAt:Date.now()})
+  })
+}
+
 export async function reviewMonth(month: string) {
   const [rows, saved, linked, suggestions, decisions, rules] = await Promise.all([
     getTransactionsByDateRange(...monthRange(month+'-01')), db.importDrafts.toArray(),
@@ -92,7 +101,8 @@ export async function reviewMonth(month: string) {
   const candidates = Array.from(issues.values())
   const visible = await Dexie.waitFor(Promise.all(candidates.map(async issue =>
     !ignored.has(issue.key) || ignored.get(issue.key) !== await signature(issue))))
-  return { issues: candidates.filter((_,i) => visible[i]), drafts: saved.filter(d => relevantDraft(d,month)) }
+  return { issues: candidates.filter((_,i) => visible[i]), drafts: saved.filter(d => relevantDraft(d,month) &&
+    ignored.get('draft:'+month+':'+d.id)!==String(d.revision)) }
 }
 
 export function decide(issue: Issue, action: 'keep' | 'dismiss' | 'merge' | 'category', keepId?: number, remember = false) {
@@ -100,6 +110,10 @@ export function decide(issue: Issue, action: 'keep' | 'dismiss' | 'merge' | 'cat
     const rows = await Promise.all(issue.rows.map(requireCurrent))
     const month = rows[0].date.slice(0,7)
     const digest = await Dexie.waitFor(signature(issue))
+    if (issue.suggestionIds.length) {
+      const suggestions=await db.aiSuggestions.bulkGet(issue.suggestionIds)
+      if (suggestions.some(s=>s?.status!=='pending')) throw new Error(changedMessage)
+    }
     const previous = await db.reviewDecisions.get(issue.key)
     if (previous?.action !== 'merge' && previous?.signature === digest) throw new Error(changedMessage)
     let removed: Transaction | undefined

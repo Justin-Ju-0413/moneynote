@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import {
   Utensils,
-  Car,
+  TrainFront,
   ShoppingBag,
   Gamepad2,
   House,
@@ -9,7 +9,7 @@ import {
   BookOpen,
   Package,
   Banknote,
-  Wrench,
+  BriefcaseBusiness,
   TrendingUp,
   Undo2,
   CircleDollarSign,
@@ -22,7 +22,7 @@ import {
  */
 export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   food: Utensils,
-  transport: Car,
+  transport: TrainFront,
   shopping: ShoppingBag,
   entertainment: Gamepad2,
   housing: House,
@@ -31,7 +31,7 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   other: Package,
   // 收入分类
   salary: Banknote,
-  parttime: Wrench,
+  parttime: BriefcaseBusiness,
   investment: TrendingUp,
   refund: Undo2,
   income_other: CircleDollarSign,

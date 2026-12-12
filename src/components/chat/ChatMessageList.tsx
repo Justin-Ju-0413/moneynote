@@ -17,6 +17,8 @@ export function ChatMessageList({ messages, sending, onConfirm, onCancel, aiEnab
   const endRef = useRef<HTMLDivElement>(null)
   // AI 回复流式预览(useChat 模块级订阅源);有增量时打字机气泡顶替「思考中…」
   const streamingText = useChatStreamText()
+  // Dexie 可能先发布正式回复，随后发送状态才复位。只在用户消息仍等待回复时显示预览。
+  const awaitingReply = sending && messages.at(-1)?.role === 'user'
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -45,7 +47,7 @@ export function ChatMessageList({ messages, sending, onConfirm, onCancel, aiEnab
           <MessageBubble key={m.id} message={m} onConfirm={onConfirm} onCancel={onCancel} />
         ),
       )}
-      {sending &&
+      {awaitingReply &&
         (streamingText ? (
           <div className="flex justify-start">
             <div className="w-full max-w-[90%] px-3.5 py-2.5 text-sm whitespace-pre-wrap break-words bg-primary-50/70 border border-primary-200/40 text-text rounded-2xl rounded-bl-md">
