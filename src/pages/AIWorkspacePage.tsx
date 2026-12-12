@@ -125,7 +125,7 @@ export function AIWorkspacePage() {
 
   return (
     <div>
-      <PageHeader title="AI 工作台" subtitle="统一运行审计、归类、查重与月度摘要" />
+      <PageHeader title="AI 助手" subtitle="统一运行审计、归类、查重与月度摘要" />
       <div className="px-5 space-y-5 md:px-8 md:space-y-6 lg:px-10 lg:space-y-8">
         {/* 任务区 */}
         <Card>
@@ -174,14 +174,14 @@ export function AIWorkspacePage() {
                   <t.icon size={18} />
                 </span>
                 <span className="text-xs font-medium text-text">{t.label}</span>
-                <span className="text-[10px] text-text-muted">{t.desc}</span>
+                <span className="text-xs text-text-muted">{t.desc}</span>
               </button>
             ))}
           </div>
 
           {/* 月度摘要的月份选择 */}
           <div className="flex flex-wrap items-center gap-2 mt-3">
-            <label className="text-[11px] text-text-muted">摘要月份</label>
+            <label className="text-xs text-text-muted">摘要月份</label>
             <input
               type="month"
               aria-label="摘要月份"
@@ -190,11 +190,11 @@ export function AIWorkspacePage() {
               onChange={(e) => setSelectedMonth(e.target.value)}
               className="px-2 py-1 border border-primary-300/50 text-xs bg-transparent text-text outline-none"
             />
-            <span className="text-[10px] text-text-muted">用于「月度摘要」任务</span>
+            <span className="text-xs text-text-muted">用于「月度摘要」任务</span>
           </div>
 
           {running && (
-            <p className="text-[10px] text-accent mt-3 animate-pulse">
+            <p className="text-xs text-accent mt-3 animate-pulse">
               {hasApiKey ? '分析中…' : '本地分析中…'}{progress ? ` (${progress.current}/${progress.total})` : ''}
             </p>
           )}
@@ -209,7 +209,7 @@ export function AIWorkspacePage() {
             </div>
           )}
           {error && (
-            <p className="text-[10px] text-danger mt-3">提示：{error}</p>
+            <p className="text-xs text-danger mt-3">提示：{error}</p>
           )}
           {!running && notice && <p role="status" className="mt-3 text-xs text-accent">{notice}</p>}
 
@@ -314,7 +314,7 @@ function SuggestionCard({ suggestion, txMap, onApply, onDismiss }: SuggestionCar
       <div className="flex items-start justify-between gap-3 mb-2">
         <div className="flex items-center gap-2">
           <Badge color={meta.color}>{meta.label}</Badge>
-          <span className="text-[10px] text-text-muted">
+          <span className="text-xs text-text-muted">
             {suggestion.source === 'model' ? '在线模型' : suggestion.source === 'local' ? '本地规则' : '旧版建议'} · 置信度 {Math.round(suggestion.confidence * 100)}%
           </span>
         </div>
@@ -339,12 +339,12 @@ function SuggestionCard({ suggestion, txMap, onApply, onDismiss }: SuggestionCar
       {txs.length > 0 && (
         <div className="space-y-1 mb-2">
           {txs.slice(0, 3).map((t) => (
-            <div key={t.id} className="flex items-center justify-between text-[10px] text-text-muted">
+            <div key={t.id} className="flex items-center justify-between text-xs text-text-muted">
               <span className="truncate max-w-[60%]">{t.note || '(无备注)'}</span>
               <span className="font-heading text-text">{formatAmountSigned(t.amount, t.type)}</span>
             </div>
           ))}
-          {txs.length > 3 && <p className="text-[10px] text-text-placeholder">等 {txs.length} 笔</p>}
+          {txs.length > 3 && <p className="text-xs text-text-placeholder">等 {txs.length} 笔</p>}
         </div>
       )}
 

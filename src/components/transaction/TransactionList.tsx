@@ -91,9 +91,9 @@ export function TransactionList({ transactions, onItemClick, showDate = true, fo
             >
               {row.kind === 'header' ? (
                 <div className="flex items-center gap-3 px-1" style={{ height: HEADER_HEIGHT }}>
-                  <span className="text-[11px] font-medium text-text-muted">{formatDate(row.date)}</span>
+                  <span className="text-xs font-medium text-text-muted">{formatDate(row.date)}</span>
                   <div className="flex-1 h-px bg-primary-200/30" />
-                  <span className="text-[10px] font-mono tabular-nums text-text-muted">
+                  <span className="text-xs tabular-nums text-text-muted">
                     {row.incomeTotal > 0 && <span className="mr-2">收 {yuan(row.incomeTotal)}</span>}
                     {row.expenseTotal > 0 && <>支 {yuan(row.expenseTotal)}</>}
                   </span>
@@ -102,7 +102,7 @@ export function TransactionList({ transactions, onItemClick, showDate = true, fo
                 <TransactionItem
                   transaction={row.tx}
                   onClick={() => onItemClick?.(row.tx)}
-                  groupPosition={{ first: row.first, last: row.last }}
+
                 />
               )}
             </div>

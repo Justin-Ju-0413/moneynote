@@ -5,7 +5,7 @@ import { TrendLineChart } from '@/components/stats/TrendLineChart'
 import { MonthCompareChart } from '@/components/stats/MonthCompareChart'
 import { Card } from '@/components/ui/Card'
 import { useStats } from '@/hooks/useStats'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { FileText } from 'lucide-react'
 import { MonthReport } from '@/components/stats/MonthReport'
 
@@ -18,6 +18,7 @@ export function StatsPage() {
     <div>
       <PageHeader title="统计" subtitle="查看消费趋势" />
       <div className="px-5 space-y-5 md:px-8 md:space-y-6 lg:px-10 lg:space-y-8">
+        <Link to="/budget" className="lg:hidden text-sm text-accent font-medium">查看月度预算 →</Link>
         <PeriodSwitcher
           period={period}
           onChange={setPeriod}
@@ -29,15 +30,15 @@ export function StatsPage() {
         <Card>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div>
-              <p className="text-[11px] text-text-muted mb-2">支出</p>
+              <p className="text-xs text-text-muted mb-2">支出</p>
               <p className="break-all text-base sm:text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-expense">¥{stats.totalExpense.toFixed(2)}</p>
             </div>
             <div>
-              <p className="text-[11px] text-text-muted mb-2">收入</p>
+              <p className="text-xs text-text-muted mb-2">收入</p>
               <p className="break-all text-base sm:text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-income">¥{stats.totalIncome.toFixed(2)}</p>
             </div>
             <div>
-              <p className="text-[11px] text-text-muted mb-2">结余</p>
+              <p className="text-xs text-text-muted mb-2">结余</p>
               <p className="break-all text-base sm:text-xl md:text-2xl lg:text-3xl font-heading tabular-nums text-text">¥{stats.netIncome.toFixed(2)}</p>
             </div>
           </div>

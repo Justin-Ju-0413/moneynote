@@ -9,7 +9,7 @@ test.describe('AI 工作台', () => {
 
     // 先记一笔,让工作台有数据可审
     await page.goto('/')
-    await page.getByPlaceholder(/和助手聊聊/).fill('午餐35')
+    await page.getByLabel("和助手聊聊").fill('午餐35')
     await page.getByRole('button', { name: '发送' }).click()
     await page.getByRole('button', { name: '确认记录' }).click()
     await page.getByText('已记录').waitFor()

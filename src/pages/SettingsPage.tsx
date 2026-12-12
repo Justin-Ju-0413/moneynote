@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState } from 'react'
 import dayjs from 'dayjs'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -6,19 +6,14 @@ import { Card } from '@/components/ui/Card'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/toast-context'
 import { useLLMForm } from '@/hooks/useLLMForm'
-import { useBillImport } from '@/hooks/useBillImport'
-import { ImportReviewDialog } from '@/components/settings/ImportReviewDialog'
-import type { ReviewSession } from '@/db/repos/imports'
-import type { ReviewDecision } from '@/hooks/useBillImport'
+import { ImportFlow } from '@/components/settings/ImportFlow'
 import { ImportManager } from '@/components/settings/ImportManager'
-import { ColumnMappingDialog } from '@/components/input/ColumnMappingDialog'
 import { CategoryManager } from '@/components/settings/CategoryManager'
 import { LearningRulesManager } from '@/components/settings/LearningRulesManager'
 import { LLMSettingsCard } from '@/components/settings/LLMSettingsCard'
 import { BackupCard } from '@/components/settings/BackupCard'
 import { AppearanceCard } from '@/components/settings/AppearanceCard'
 import { TemplateListCard } from '@/components/settings/TemplateListCard'
-import { ImportResultDialog } from '@/components/settings/ImportResultDialog'
 import { db } from '@/db'
 import { getAllTransactions } from '@/db/repos/transactions'
 import type { BillTemplate } from '@/db/types'
@@ -42,10 +37,11 @@ interface SettingItem {
 }
 
 /** 设置分组：页内 tab 子导航，仅渲染当前组（卡片按需挂载） */
-type SettingsGroup = 'ai' | 'data' | 'appearance' | 'danger'
+type SettingsGroup = 'ledger' | 'ai' | 'data' | 'appearance' | 'danger'
 
 const SETTINGS_GROUPS: { key: SettingsGroup; label: string }[] = [
-  { key: 'ai', label: 'AI 智能' },
+  { key: 'ai', label: 'AI 与隐私' },
+  { key: 'ledger', label: '账本' },
   { key: 'data', label: '数据' },
   { key: 'appearance', label: '外观' },
   { key: 'danger', label: '危险区' },
@@ -116,17 +112,11 @@ export function SettingsPage() {
   const llm = useLLMForm()
   const [group, setGroup] = useState<SettingsGroup>('ai')
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
-  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const transactionCount = useLiveQuery(() => db.transactions.count()) ?? 0
   const cacheCount = useLiveQuery(() => db.classificationCache.count()) ?? 0
   const parseCacheCount = useLiveQuery(() => db.parseCache.count()) ?? 0
   const templates = (useLiveQuery(() => getAllTemplates()) ?? []) as BillTemplate[]
-
-  const [review, setReview] = useState<{ draft: ReviewSession; finish: (lines: ReviewDecision) => void } | null>(null)
-  const billImport = useBillImport({ fileInputRef,
-    review: draft => new Promise(finish => setReview({ draft, finish })),
-  })
 
   const handleExportCSV = async () => {
     if (transactionCount === 0) {
@@ -203,15 +193,7 @@ export function SettingsPage() {
     <div>
       <PageHeader title="设置" subtitle="个性化你的应用" />
       <div className="px-5 space-y-5 md:px-8 lg:px-10">
-        {/* 隐藏的文件选择器：ref 由页面持有直接挂载（不进组），触发走 billImport.openFilePicker */}
-        <input
-          ref={fileInputRef}
-          type="file"
-          aria-label="选择账单文件"
-          accept=".csv,.xlsx,.pdf,.png,.jpg,.jpeg"
-          className="hidden"
-          onChange={billImport.onFileSelected}
-        />
+
 
         {/* 关于（常驻，不进组）：版本 + 一句话简介 */}
         <Card>
@@ -231,10 +213,15 @@ export function SettingsPage() {
         {group === 'ai' && (
           <div id="settings-panel-ai" role="tabpanel" aria-labelledby="settings-tab-ai" className="space-y-5">
             <LLMSettingsCard llm={llm} />
-            <TemplateListCard templates={templates} />
+
             <LearningRulesManager />
           </div>
         )}
+
+        {group === 'ledger' && <div id="settings-panel-ledger" role="tabpanel" aria-labelledby="settings-tab-ledger" className="space-y-5">
+          <CategoryManager />
+          <TemplateListCard templates={templates} />
+        </div>}
 
         {/* 数据：数据概览 + 分类管理 + 导入导出 + 备份 */}
         {group === 'data' && (
@@ -257,10 +244,9 @@ export function SettingsPage() {
               </div>
             </Card>
 
-            {/* 分类管理 */}
-            <CategoryManager />
 
-            {/* 导入 / 导出 */}
+
+            <ImportFlow>{billImport => <>
             <Card>
               <h3 className="text-xs text-accent font-medium">导入 / 导出</h3>
               <p className="text-[11px] text-text-muted mt-1">导入账单文件，或导出数据用于留存与恢复</p>
@@ -283,7 +269,8 @@ export function SettingsPage() {
               </div>
             </Card>
 
-            {!review && <ImportManager busy={billImport.isImporting} onResume={billImport.resume} />}
+            <ImportManager busy={billImport.isImporting} onResume={billImport.resume} />
+            </>}</ImportFlow>
 
             {/* 数据备份 */}
             <BackupCard />
@@ -321,21 +308,6 @@ export function SettingsPage() {
           </div>
         )}
       </div>
-
-      {/* 导入结果详情 */}
-      {review && <ImportReviewDialog draft={review.draft} config={llm.draftLLMConfig} onFinish={lines => { review.finish(lines); setReview(null) }} />}
-      {billImport.importResult && <ImportResultDialog
-        result={billImport.importResult}
-        onClose={billImport.clearResult}
-      />}
-
-      {/* 列映射确认对话框 */}
-      <ColumnMappingDialog
-        open={billImport.learning.state.phase === 'confirming'}
-        context={billImport.learning.state.phase === 'confirming' ? billImport.learning.state.context : null}
-        onConfirm={billImport.learningConfirm}
-        onCancel={billImport.learningCancel}
-      />
 
       {/* 统一确认弹窗(清除数据/清除缓存) */}
       <ConfirmDialog

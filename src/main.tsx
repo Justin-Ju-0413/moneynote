@@ -5,6 +5,7 @@ import App from './App'
 import { requestPersistentStorage, initAutoBackup } from './utils/backup'
 import { getAppearance, applyAppearance, watchSystemTheme } from './utils/appearance'
 import './styles/index.css'
+import './styles/ledger.css'
 
 // 启动时请求持久化存储并初始化自动备份
 requestPersistentStorage()

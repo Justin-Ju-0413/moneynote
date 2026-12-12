@@ -1,3 +1,6 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '@/db'
+import { useSearchParams } from 'react-router-dom'
 import { useState } from 'react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { LedgerBrowser } from '@/components/transaction/LedgerBrowser'
@@ -15,7 +18,15 @@ import type { Transaction, DedupRecord } from '@/db/types'
 
 export function HistoryPage() {
   const [editTransaction, setEditTransaction] = useState<Transaction | null>(null)
-  const [showDedup, setShowDedup] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const openId = Number(params.get('edit'))
+  const selected = useLiveQuery(() => openId ? db.transactions.get(openId) : undefined, [openId])
+  const [loaded, setLoaded] = useState(0)
+  if (selected?.id === openId && loaded !== openId) {
+    setEditTransaction(selected)
+    setLoaded(openId)
+  }
+  const [showDedup, setShowDedup] = useState(params.has('dedup'))
   const [dedupBusy, setDedupBusy] = useState(false)
   const { showToast } = useToast()
   const { pendingRecords, txMap, detect, handleDuplicate } = useDedup()
@@ -76,7 +87,10 @@ export function HistoryPage() {
       <EditDialog
         transaction={editTransaction}
         open={!!editTransaction}
-        onClose={() => setEditTransaction(null)}
+        onClose={() => {
+          setEditTransaction(null)
+          if (openId) { const next = new URLSearchParams(params); next.delete('edit'); setParams(next, { replace: true }) }
+        }}
         onSave={handleSave}
         onDelete={handleDelete}
       />

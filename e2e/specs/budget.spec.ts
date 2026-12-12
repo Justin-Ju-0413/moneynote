@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 
 /** 首页聊天本地规则路径记一笔（无 LLM 依赖） */
 async function recordViaChat(page: Page, text: string): Promise<void> {
-  await page.getByPlaceholder(/和助手聊聊/).fill(text)
+  await page.getByLabel("和助手聊聊").fill(text)
   await page.getByRole('button', { name: '发送' }).click()
   await page.getByRole('button', { name: '确认记录' }).click()
   await page.getByText('已记录').waitFor()
