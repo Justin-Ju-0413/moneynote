@@ -1,4 +1,5 @@
 import Dexie from 'dexie'
+import { recordLearning } from '@/nlp/learningRules'
 import { db } from '@/db'
 import type { ImportBatch, SavedDraft, Transaction } from '@/db/types'
 import { existingForRows, fallbackCategory, reviewLines } from '@/utils/importReview'
@@ -29,6 +30,7 @@ function storedRows(rows: ReviewRow[]): ReviewRow[] {
     rowId: row.rowId ?? crypto.randomUUID(), location: row.location, date: row.date,
     time: row.time ?? row.transaction?.time, type: row.type, amount: row.amount, note: row.note,
     category: row.category || row.transaction?.category || fallbackCategory(row.type),
+    rememberCategory: row.rememberCategory === true,
     reason: row.reason, filtered: row.filtered, decision: row.decision, original: '',
   }))
 }
@@ -81,7 +83,7 @@ function transactionDigest(tx: Transaction) {
 }
 
 export function commitDraft(id: string, revision: number, preview: ReviewLine[]): Promise<ImportBatch> {
-  return db.transaction('rw', [db.importDrafts, db.importBatches, db.transactions, db.categories], async () => {
+  return db.transaction('rw', [db.importDrafts, db.importBatches, db.transactions, db.categories, db.learningRules], async () => {
     const draft = await checkedDraft(id, revision)
     const categories = new Map((await db.categories.toArray()).map(c => [c.id, c.type]))
     const lines = reviewLines(draft.rows, await existingForRows(draft.rows))
@@ -94,11 +96,21 @@ export function commitDraft(id: string, revision: number, preview: ReviewLine[])
     const batch: ImportBatch = { id, sourceName: draft.sourceName, createdAt: now,
       imported: 0, skipped: 0, userSkipped: 0, filtered: 0, incomeCents: 0, expenseCents: 0, receipt: [] }
     const additions: Transaction[] = []
+    const corrections = new Map<string, { merchant: string; category: string }>()
     const positions: number[] = []
     for (const { row, status, transaction } of lines) {
       if (status === '待核对') throw new Error('请先处理待核对的流水。')
       if (status === '新增' && transaction) {
         if (categories.get(transaction.category) !== transaction.type) throw new Error('交易分类已变化，请重新选择分类。')
+        if (row.rememberCategory && transaction.note?.trim()) {
+          const merchant = transaction.note.trim()
+          const key = JSON.stringify([transaction.type, merchant])
+          const previous = corrections.get(key)
+          if (previous && previous.category !== transaction.category) {
+            throw new Error('同一备注选中了不同的记忆分类，请保留一种再入账。')
+          }
+          corrections.set(key, { merchant, category: transaction.category })
+        }
         positions.push(batch.receipt.length)
         additions.push({ ...transaction, importBatchId: id, createdAt: now, updatedAt: now })
         const total = transaction.type === 'income' ? 'incomeCents' : 'expenseCents'
@@ -117,6 +129,9 @@ export function commitDraft(id: string, revision: number, preview: ReviewLine[])
       positions.forEach((position, i) => Object.assign(batch.receipt[position], {
         transactionId: ids[i], digest: hashes[i], category: additions[i].category,
       }))
+    }
+    for (const correction of corrections.values()) {
+      await recordLearning(correction.merchant, correction.category, 'manual')
     }
     await db.importBatches.add(batch)
     await db.importDrafts.delete(id)

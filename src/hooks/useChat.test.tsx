@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { useChat, useChatStreamText } from './useChat'
 import { db } from '@/db'
+import { recordLearning } from '@/nlp/learningRules'
 import { runChat } from '@/llm/service'
 import type { ChatIntentResult } from '@/llm/chatPrompt'
 
@@ -162,6 +163,34 @@ describe('useChat（LLM 路径）', () => {
       db.learningRules.clear(),
     ])
     await seedLLMSettings()
+  })
+
+  it('模型建议不能替换已确认的同方向商户分类', async () => {
+    await recordLearning('打车', 'shopping', 'manual')
+    runChatMock.mockResolvedValue({ result: recordIntent() })
+    const { result } = renderHook(() => useChat())
+    await waitFor(() => expect(result.current.aiEnabled).toBe(true))
+    await act(async () => { await result.current.sendMessage('打车15') })
+    await waitFor(() => expect(result.current.messages).toHaveLength(2))
+    const msg = result.current.messages[1]
+    expect(msg.card?.parsed?.category).toBe('shopping')
+    await act(async () => { await result.current.confirmCard(msg.id!) })
+    expect((await db.transactions.toArray())[0].category).toBe('shopping')
+  })
+
+  it.each(['modify','delete'] as const)('旧的 %s 卡片确认时不能更改后续人工修改', async kind => {
+    const id = await db.transactions.add({ type: 'expense', note: '旧备注', amount: 10, date: '2026-12-01',
+      category: 'food', createdAt: 1, updatedAt: 1 })
+    runChatMock.mockResolvedValue({ result: { intent: kind, txId: id, changes: { amount: 20 }, reply: '确认吗' } })
+    const { result } = renderHook(() => useChat())
+    await waitFor(() => expect(result.current.aiEnabled).toBe(true))
+    await act(async () => { await result.current.sendMessage('处理上一笔') })
+    await waitFor(() => expect(result.current.messages).toHaveLength(2))
+    const msg = result.current.messages[1]
+    await db.transactions.update(id, { note: '后来修改' })
+    await act(async () => { await result.current.confirmCard(msg.id!) })
+    expect(await db.transactions.get(id)).toMatchObject({ amount: 10, note: '后来修改' })
+    expect((await db.chatMessages.get(msg.id!))?.card?.status).toBe('cancelled')
   })
 
   it('启用 LLM 后 aiEnabled=true 且走 runChat', async () => {

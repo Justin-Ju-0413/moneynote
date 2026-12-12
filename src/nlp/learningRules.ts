@@ -1,6 +1,7 @@
 import { db } from '@/db'
 import type { LearningRule } from '@/db/types'
 import * as log from '@/utils/log'
+import { validCategoriesFor } from '@/llm/types'
 
 // 渠道前缀剔除（提炼关键词用）：从商户文本中剥离支付渠道前缀
 const CHANNEL_PREFIXES = [
@@ -16,6 +17,19 @@ export function stripChannelPrefix(text: string): string {
   return t
 }
 
+async function direction(category: string) {
+  if (validCategoriesFor('expense').includes(category)) return 'expense'
+  if (validCategoriesFor('income').includes(category)) return 'income'
+  return (await db.categories.get(category))?.type
+}
+
+async function findForDirection(merchant: string, type: 'income' | 'expense') {
+  const rules = await db.learningRules.where('merchant').equals(merchant).toArray()
+  for (const rule of rules.sort((a, b) => Number(b.source === 'manual') - Number(a.source === 'manual') || b.updatedAt - a.updatedAt)) {
+    if (await direction(rule.category) === type) return rule
+  }
+}
+
 export async function recordLearning(
   merchant: string,
   category: string,
@@ -23,40 +37,33 @@ export async function recordLearning(
   confidence = 1,
 ): Promise<void> {
   const key = merchant.trim()
-  if (!key) return
-  const existing = await db.learningRules.where('merchant').equals(key).first()
+  if (!key || !Number.isFinite(confidence) || confidence < 0 || confidence > 1) return
+  await db.transaction('rw', db.learningRules, db.categories, async () => {
+    const type = await direction(category)
+    if (!type) return
+    const old = await findForDirection(key, type)
+    if (old && source === 'llm' && (old.source === 'manual' || old.category !== category)) return
 
-  if (existing) {
-    // manual 优先：llm 结果不覆盖 manual；manual 可覆盖 llm 并升级
-    if (existing.source === 'manual' && source === 'llm') return
-    // manual 覆盖（升级或改判）= 用户新确认，hitCount 重置为 1（计数语义 = 用户确认次数）
-    const isManualOverwrite = source === 'manual' && (existing.source !== 'manual' || category !== existing.category)
-    // 改判：先从旧分类撤回已提炼的关键词，避免关键词残留造成分类冲突
-    if (isManualOverwrite && category !== existing.category) {
-      await revokeKeyword(existing)
+    const changed = old && (old.source !== source || category !== old.category)
+    if (old && old.category !== category) await revokeKeyword(old)
+    const now = Date.now()
+    const rule: LearningRule = {
+      ...old, merchant: key, category, source, updatedAt: now, createdAt: old?.createdAt ?? now,
+      hitCount: !old || changed ? 1 : old.hitCount + 1,
+      confidence: !old || changed ? confidence : Math.max(old.confidence, confidence),
+      promotedKeyword: old?.category === category ? old.promotedKeyword : undefined,
     }
-    const updates: Partial<LearningRule> = {
-      category: source === 'manual' ? category : existing.category,
-      source: source === 'manual' ? 'manual' : existing.source,
-      hitCount: isManualOverwrite ? 1 : existing.hitCount + 1,
-      confidence: Math.max(existing.confidence, confidence),
-      updatedAt: Date.now(),
+    const id = await db.learningRules.put(rule)
+    if (await promoteToKeyword(rule)) {
+      await db.learningRules.update(id, { promotedKeyword: deriveCoreWord(key, category) })
     }
-    await db.learningRules.update(existing.id!, updates)
-    const merged = { ...existing, ...updates, id: existing.id }
-    await promoteToKeyword(merged)
-  } else {
-    const id = await db.learningRules.add({
-      merchant: key, category, source, confidence,
-      hitCount: 1, createdAt: Date.now(), updatedAt: Date.now(),
-    })
-    await promoteToKeyword({ id, merchant: key, category, source, confidence, hitCount: 1, createdAt: Date.now(), updatedAt: Date.now() })
-  }
+  })
 }
 
-export async function matchLearningRule(merchant: string): Promise<LearningRule | null> {
+export async function matchLearningRule(merchant: string, type?: 'income' | 'expense'): Promise<LearningRule | null> {
   const key = merchant.trim()
   if (!key) return null
+  if (type) return (await findForDirection(key, type)) ?? null
   // 注意必须 await 后再 ?? null：直接 return promise ?? null 时 promise 为 truthy，
   // ?? 不生效，未命中会返回 undefined 而非 null（违反接口契约）
   return (await db.learningRules.where('merchant').equals(key).first()) ?? null
@@ -65,9 +72,11 @@ export async function matchLearningRule(merchant: string): Promise<LearningRule 
 // 命中计量（B3）：matchCount+1 / lastHitAt=now。失败仅告警，不得打断识别链路
 export async function recordRuleHit(rule: LearningRule): Promise<void> {
   try {
-    await db.learningRules.update(rule.id!, {
-      matchCount: (rule.matchCount ?? 0) + 1,
-      lastHitAt: Date.now(),
+    if (rule.id === undefined) return
+    await db.learningRules.where('id').equals(rule.id).modify(current => {
+      if (current.category !== rule.category) return
+      current.matchCount = (current.matchCount ?? 0) + 1
+      current.lastHitAt = Date.now()
     })
   } catch (err) { log.warn('规则命中计量失败', err) }
 }
@@ -77,10 +86,12 @@ export async function listLearningRules(): Promise<LearningRule[]> {
 }
 
 export async function deleteLearningRule(id: number): Promise<void> {
-  const rule = await db.learningRules.get(id)
-  await db.learningRules.delete(id)
-  // 顺带撤回该规则提炼进分类 keywords 的核心词（规则删除后关键词不再有来源）
-  if (rule) await revokeKeyword(rule)
+  await db.transaction('rw', db.learningRules, db.categories, async () => {
+    const rule = await db.learningRules.get(id)
+    if (!rule) return
+    await revokeKeyword(rule)
+    await db.learningRules.delete(id)
+  })
 }
 
 // 清理冷规则：删除 lastHitAt 早于 cutoff 的规则（无 lastHitAt 的旧数据不删，保守）；返回删除数
@@ -97,7 +108,7 @@ export async function cleanupColdRules(days = 180): Promise<number> {
   return removed
 }
 
-// ── B4 独立导出/导入（迁移习惯用；导入冲突策略：merchant 已存在则跳过）──
+// ── B4 独立导出/导入（迁移习惯用；导入冲突策略：同一 merchant 和方向已存在则跳过）──
 
 export interface LearningRulesExport {
   version: 1
@@ -135,8 +146,8 @@ export async function importLearningRules(
     const merchant = typeof row.merchant === 'string' ? row.merchant.trim() : ''
     const category = typeof row.category === 'string' ? row.category.trim() : ''
     if (!merchant || !category || (row.source !== 'llm' && row.source !== 'manual')) { skipped++; continue }
-    const existing = await db.learningRules.where('merchant').equals(merchant).first()
-    if (existing) { skipped++; continue }
+    const type = await direction(category)
+    if (!type || await findForDirection(merchant, type)) { skipped++; continue }
 
     const now = Date.now()
     await db.learningRules.add({
@@ -203,8 +214,16 @@ export function deriveCoreWord(merchant: string, category: string): string {
 
 // 撤回提炼词（B2）：核心词若在该分类 keywords 中则移除（规则删除/改判时防关键词残留冲突）
 export async function revokeKeyword(rule: LearningRule): Promise<boolean> {
-  const core = deriveCoreWord(rule.merchant, rule.category)
-  if (core.length < 2) return false
+  const core = rule.promotedKeyword
+  // Older rules cannot establish ownership of a keyword. Preserve user and built-in keywords.
+  if (!core || core !== deriveCoreWord(rule.merchant, rule.category)) return false
+  const other = await db.learningRules.filter(candidate => candidate.id !== rule.id &&
+    candidate.category === rule.category && candidate.hitCount >= (candidate.source === 'manual' ? 1 : 3) &&
+    deriveCoreWord(candidate.merchant, candidate.category) === core).first()
+  if (other?.id !== undefined) {
+    await db.learningRules.update(other.id, { promotedKeyword: core })
+    return false
+  }
   const cat = await db.categories.get(rule.category)
   if (!cat || !cat.keywords.includes(core)) return false
   const keywords = cat.keywords.filter((k) => k !== core)

@@ -33,11 +33,12 @@ export function LLMSettingsCard({ llm }: { llm: LLMForm }) {
       <div className="flex items-center justify-between mb-4">
         <div>
           <h3 className="text-xs text-accent font-medium">AI 智能解析</h3>
-          <p className="text-[11px] text-text-muted mt-1">低置信度时使用大模型增强解析</p>
+          <p className="text-[11px] text-text-muted mt-1">保存配置后启用，关闭立即生效并保留配置。</p>
         </div>
         <Toggle
           checked={form.enabled}
-          onChange={() => patchForm({ enabled: !form.enabled })}
+          onChange={() => llm.toggle().catch(() => showToast('关闭失败，请重试', 'error'))}
+          disabled={isLoading || isSaving || isTesting}
           label="AI 智能解析"
         />
       </div>
@@ -128,23 +129,34 @@ export function LLMSettingsCard({ llm }: { llm: LLMForm }) {
             )}
           </div>
 
+          <label className="block space-y-1.5 text-xs text-text-secondary">
+            <span>分类与审计输出格式</span>
+            <select aria-label="分类与审计输出格式" value={form.outputMode} onChange={e => patchForm({ outputMode: e.target.value as typeof form.outputMode })}
+              className="block w-full rounded-input border border-primary-300/60 bg-bg px-3 py-2 text-text">
+              <option value="auto">自动 · 优先严格 JSON Schema</option>
+              <option value="json_object">兼容 · JSON 对象</option>
+              <option value="text">仅提示词 · 不指定格式参数</option>
+            </select>
+          </label>
+          <p className="text-xs text-text-muted">仅当服务明确拒绝格式参数时，才用兼容格式重试。普通网络错误不会重复请求。</p>
+
           {/* 操作按钮 */}
           <div className="flex gap-2 pt-1">
             <Button
               onClick={handleTest}
               variant="secondary"
               className={`flex-1 transition-colors ${testSuccess ? '!bg-success !text-white' : ''}`}
-              disabled={isTesting}
+              disabled={isTesting || isSaving}
             >
               {isTesting ? '测试中...' : testSuccess ? '✓ 连接成功' : '测试连接'}
             </Button>
-            <Button onClick={handleSave} className="flex-1" disabled={isSaving}>
+            <Button onClick={handleSave} className="flex-1" disabled={isSaving || isTesting}>
               {isSaving ? '保存中...' : '保存配置'}
             </Button>
           </div>
 
           <p className="text-[11px] text-text-placeholder leading-relaxed">
-            API Key 仅存储在本地浏览器中，不会上传至任何服务器。
+            密钥在本机加密保存。更换服务地址时需重新填写密钥。测试连接会保存当前配置并向所选服务商认证。
           </p>
         </div>
       )}

@@ -6,7 +6,8 @@ import { runChat } from '@/llm/service'
 import { partialJsonStringField } from '@/llm/sse'
 import type { ChatContext, ChatIntentResult } from '@/llm/chatPrompt'
 import { parseInput } from '@/nlp'
-import { recordLearning } from '@/nlp/learningRules'
+import { matchLearningRule, recordLearning, recordRuleHit } from '@/nlp/learningRules'
+import { validCategoriesFor } from '@/llm/types'
 import { getRecentTransactions, getTransactionsByTypeInRange } from '@/db/repos/transactions'
 import { getCategories } from '@/db/repos/categories'
 import * as log from '@/utils/log'
@@ -147,6 +148,17 @@ export function useChat() {
         })
         intentResult = r.result
         errorMsg = r.error
+        const tx = intentResult?.transaction
+        if (intentResult?.intent === 'record' && tx?.note) {
+          const match = await matchLearningRule(tx.note, tx.type)
+          if (match?.source === 'manual' && (await db.categories.get(match.category))?.type === tx.type) {
+            await recordRuleHit(match)
+            if (match.category !== tx.category) {
+              intentResult = { ...intentResult, transaction: { ...tx, category: match.category },
+                reply: '已采用你之前确认的分类，请核对这笔记录。' }
+            }
+          }
+        }
       } else {
         intentResult = await localNlpFallback(content)
       }
@@ -169,14 +181,28 @@ export function useChat() {
   // 确认卡片:执行 record/modify/delete
   const confirmCard = useCallback(async (messageId: number) => {
     // Claim the pending card and write the ledger together, including across tabs.
-    const parsed = await db.transaction('rw', db.chatMessages, db.transactions, async () => {
+    const parsed = await db.transaction('rw', db.chatMessages, db.transactions, db.categories, async () => {
       const msg = await db.chatMessages.get(messageId)
       if (!msg?.card || msg.card.status !== 'pending') return
       const card = msg.card
       const now = Date.now()
+      const invalidate = async () => {
+        await db.chatMessages.update(messageId, {
+          card: { ...card, status: 'cancelled' }, content: '交易或分类已变化，本次操作已取消，请重新核对。',
+        })
+      }
+      if (card.kind !== 'record') {
+        const tx = card.txId !== undefined ? await db.transactions.get(card.txId) : undefined
+        if (!tx || !card.snapshot || JSON.stringify(tx) !== JSON.stringify(card.snapshot)) return invalidate()
+        if (card.kind === 'modify') {
+          const next = { ...tx, ...card.changes }
+          if ((await db.categories.get(next.category))?.type !== next.type) return invalidate()
+        }
+      }
       if (card.kind === 'record' && card.parsed) {
         const p = card.parsed
-        if (p.amount === null || !Number.isFinite(p.amount) || p.amount <= 0) return
+        if (!p.amount || !Number.isFinite(p.amount) || p.amount <= 0 ||
+            (await db.categories.get(p.category))?.type !== p.type) return invalidate()
         await db.transactions.add({
           amount: p.amount, category: p.category, date: p.date, time: p.time || undefined,
           note: p.note, type: p.type, rawInput: p.rawInput, createdAt: now, updatedAt: now,
@@ -238,6 +264,9 @@ function buildAssistantMessage(
   const { intent, reply } = intentResult
 
   if (intent === 'record' && intentResult.transaction) {
+    if (!intentResult.transaction.amount) {
+      return { ...base, intent: 'chat', content: '未识别到有效金额，请用数字输入金额，最多保留两位小数。' }
+    }
     const card: ChatCard = {
       kind: 'record',
       status: 'pending',
@@ -249,12 +278,18 @@ function buildAssistantMessage(
   if (intent === 'modify' && intentResult.txId !== undefined && intentResult.changes) {
     const target = context.recentTransactions.find((t) => t.id === intentResult.txId)
     if (target) {
+      const changes = { ...intentResult.changes }
+      const type = changes.type ?? target.type
+      if (changes.category && !validCategoriesFor(type).includes(changes.category)) {
+        return { ...base, intent: 'chat', content: '分类与收支方向不匹配，请重新说明修改内容。' }
+      }
+      if (type !== target.type && !changes.category) changes.category = type === 'income' ? 'income_other' : 'other'
       const card: ChatCard = {
         kind: 'modify',
         status: 'pending',
         txId: target.id,
         snapshot: target,
-        changes: intentResult.changes,
+        changes,
       }
       return { ...base, intent, content: reply, card }
     }

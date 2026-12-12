@@ -3,8 +3,8 @@
 // 已接入：classificationCache（batch）/ auditCache（audit）；parse/chat/mapping 暂未接缓存。
 export const PROMPT_VERSIONS = {
   parse: 1,
-  batch: 1,
-  audit: 1,
+  batch: 2,
+  audit: 2,
   chat: 1,
   mapping: 1,
 } as const

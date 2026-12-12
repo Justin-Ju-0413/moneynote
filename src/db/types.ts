@@ -197,6 +197,7 @@ export interface ChatMessage {
 // AI 学习规则（用户纠正/LLM 判断沉淀，本地识别进化）
 export interface LearningRule {
   id?: number
+  promotedKeyword?: string // 仅标记由此规则新增的分类关键词
   merchant: string      // 商户/备注文本（学习键）
   category: string      // 沉淀的分类
   source: 'llm' | 'manual'  // manual（用户纠正）优先于 llm

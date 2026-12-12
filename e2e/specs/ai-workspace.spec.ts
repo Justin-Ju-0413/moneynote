@@ -16,8 +16,8 @@ test.describe('AI 工作台', () => {
 
     await page.goto('/ai-workspace')
     await page.getByText('综合审计').waitFor()
-    // config 从 IndexedDB 异步加载,点击前等「已连接 AI」出现,否则 runTask 会因 config 未就绪静默返回
-    await page.getByText('已连接 AI').waitFor()
+    // config 从 IndexedDB 异步加载,点击前等「已配置在线 AI」出现,否则 runTask 会因 config 未就绪静默返回
+    await page.getByText('已配置在线 AI').waitFor()
     await page.getByText('综合审计').click()
 
     await page.getByText(/新增 1 条建议/).waitFor({ timeout: 15_000 })

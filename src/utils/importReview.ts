@@ -6,6 +6,7 @@ import type { RowIssue } from './import'
 export interface ReviewRow extends RowIssue {
   rowId?: string
   category?: string
+  rememberCategory?: boolean
   time?: string
   transaction?: ImportTransaction
   decision?: 'keep' | 'skip'

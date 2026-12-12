@@ -1,6 +1,6 @@
 import { db } from '@/db'
 import { matchCategory } from './categoryMatcher'
-import { matchLearningRule, recordRuleHit, stripChannelPrefix } from './learningRules'
+import { recordRuleHit, stripChannelPrefix } from './learningRules'
 import type { LearningRule } from '@/db/types'
 
 // 从 db.categories 构建自定义关键词字典（含内置分类、用户编辑扩充）
@@ -22,41 +22,33 @@ export interface ChainResult {
   rule?: LearningRule
 }
 
-// 匹配链：学习规则（精确→包含）→ 关键词（自定义+内置）→ low（由调用方决定 LLM）
-export async function classifyWithChain(text: string, type: 'expense' | 'income'): Promise<ChainResult> {
-  // 1. 学习规则匹配：精确优先；未命中退化为包含匹配（text 包含规则核心词，最长优先）。
-  //    真实账单文本常带后缀（如 '格林豪泰酒店'），须能命中用户学过的 '格林豪泰' 规则。
-  //    matchLearningRule 保持精确契约（Task 2 测试固定），包含匹配在此处实现。
-  //    归一化：规则 merchant 剥离渠道前缀后参与匹配（如 '财付通-美团' 可命中输入 '美团外卖'）；
-  //    核心词 <2 字不参与（单字规则会误命中任何含该字的文本）。
-  let rule = await matchLearningRule(text)
-  if (!rule) {
-    const candidates = await db.learningRules
-      .filter((r) => {
-        if (!r.merchant) return false
-        const core = stripChannelPrefix(r.merchant)
-        if (core.length < 2) return false
-        return text.includes(core) || text.includes(r.merchant)
-      })
-      .toArray()
-    if (candidates.length > 0) {
-      // 核心词最长最具体；按长度降序稳定排序，等长时保持索引序，结果确定
-      candidates.sort((a, b) => stripChannelPrefix(b.merchant).length - stripChannelPrefix(a.merchant).length)
-      rule = candidates[0]
-    }
-  }
-  if (rule) {
-    // B3 命中计量（await 保证测试确定性；单次 IndexedDB 写，失败已内部隔离）
-    await recordRuleHit(rule)
-    return { category: rule.category, confidence: 'high', matchedKeyword: rule.merchant, rule }
-  }
+/** Reuse a consistent local rule set for all rows in a statement. */
+export async function loadClassifier() {
+  const [categories, rules] = await Promise.all([db.categories.toArray(), db.learningRules.toArray()])
+  const types = new Map(categories.map(c => [c.id, c.type]))
+  const prepared = rules.filter(r => r.merchant && types.has(r.category)).map(rule => ({
+    rule, core: stripChannelPrefix(rule.merchant).toLowerCase(),
+  })).sort((a, b) => b.core.length - a.core.length ||
+    Number(b.rule.source === 'manual') - Number(a.rule.source === 'manual') || b.rule.updatedAt - a.rule.updatedAt)
+  const keywords = { expense: {} as Record<string, string[]>, income: {} as Record<string, string[]> }
+  for (const c of categories) if (c.keywords.length) keywords[c.type][c.id] = c.keywords
 
-  // 2. 关键词匹配：自定义（db.categories）+ 内置
-  const dict = await buildKeywordDict(type)
-  const result = matchCategory(text, type, dict)
-  return {
-    category: result.category,
-    confidence: result.confidence,
-    matchedKeyword: result.matchedKeyword,
+  return async (text: string, type: 'income' | 'expense', note?: string): Promise<ChainResult> => {
+    const normalized = text.trim().toLowerCase()
+    const manualNote = note && prepared.find(({ rule }) => rule.source === 'manual' &&
+      types.get(rule.category) === type && rule.merchant.toLowerCase() === note.trim().toLowerCase())
+    const exact = manualNote || prepared.find(({ rule }) => types.get(rule.category) === type && normalized === rule.merchant.toLowerCase())
+    const matched = exact ?? prepared.find(({ rule, core }) =>
+      types.get(rule.category) === type && core.length >= 2 && normalized.includes(core))
+    if (matched) {
+      await recordRuleHit(matched.rule)
+      return { category: matched.rule.category, confidence: 'high', matchedKeyword: matched.rule.merchant, rule: matched.rule }
+    }
+    return matchCategory(text, type, keywords[type])
   }
+}
+
+export async function classifyWithChain(text: string, type: 'expense' | 'income'): Promise<ChainResult> {
+  const classify = await loadClassifier()
+  return classify(text, type)
 }

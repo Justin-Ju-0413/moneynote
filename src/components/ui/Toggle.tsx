@@ -1,5 +1,6 @@
 interface ToggleProps {
   checked: boolean
+  disabled?: boolean
   onChange: () => void
   /** 无障碍标签（视觉隐藏时必填，供读屏器识别） */
   label?: string
@@ -7,11 +8,12 @@ interface ToggleProps {
 }
 
 /** 统一开关：40×20 轨道 + 16 滑块，滑块用 transform 位移保证动画顺滑 */
-export function Toggle({ checked, onChange, label, title }: ToggleProps) {
+export function Toggle({ checked, onChange, label, title, disabled }: ToggleProps) {
   return (
     <button
       type="button"
       role="switch"
+      disabled={disabled}
       aria-checked={checked}
       aria-label={label}
       title={title}

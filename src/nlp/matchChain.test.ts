@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import 'fake-indexeddb/auto'
 import { db } from '@/db'
-import { recordLearning } from './learningRules'
+import { deleteLearningRule, recordLearning, exportLearningRules, importLearningRules } from './learningRules'
 import { classifyWithChain, buildKeywordDict } from './matchChain'
 import { defaultCategories } from '@/db/seed'
 
@@ -21,6 +21,41 @@ describe('buildKeywordDict', () => {
 })
 
 describe('classifyWithChain', () => {
+  it('同一商户可分别学习消费和退款，不会跨方向覆盖，导出恢复后仍然有效', async () => {
+    await recordLearning('示例商家', 'food', 'manual')
+    await recordLearning('示例商家', 'refund', 'manual')
+    await recordLearning('示例商家', 'shopping', 'llm', 0.99)
+    const rules = await exportLearningRules()
+    await db.learningRules.clear()
+    expect(await importLearningRules(rules)).toEqual({ imported: 2, skipped: 0 })
+    expect((await classifyWithChain('示例商家', 'income')).category).toBe('refund')
+    expect((await classifyWithChain('示例商家', 'expense')).category).toBe('food')
+  })
+
+  it('删除和改判不撤回预先存在的关键词，也保留其他规则共用的词', async () => {
+    await db.categories.update('food', { keywords: ['手工词'] })
+    await recordLearning('手工词', 'food', 'manual')
+    await recordLearning('手工词', 'shopping', 'manual')
+    expect((await db.categories.get('food'))?.keywords).toContain('手工词')
+    await recordLearning('山海餐厅', 'food', 'manual')
+    await recordLearning('山海饭店', 'food', 'manual')
+    const shared = await db.learningRules.filter(rule => rule.category === 'food').toArray()
+    await deleteLearningRule(shared[0].id!)
+    expect((await db.categories.get('food'))?.keywords).toContain('山海')
+    await deleteLearningRule(shared[1].id!)
+    expect((await db.categories.get('food'))?.keywords).not.toContain('山海')
+  })
+
+  it('并发学习串行更新，矛盾的模型分类不累计命中，失效分类不再匹配', async () => {
+    await Promise.all(Array.from({ length: 5 }, () => recordLearning('假想商家', 'food', 'llm', .9)))
+    await recordLearning('假想商家', 'transport', 'llm', 1)
+    const rules = await db.learningRules.toArray()
+    expect(rules).toHaveLength(1)
+    expect(rules[0]).toMatchObject({ hitCount: 5, category: 'food' })
+    await db.categories.delete('food')
+    expect((await classifyWithChain('假想商家', 'expense')).rule).toBeUndefined()
+  })
+
   it('学习规则命中优先（返回 high + rule）', async () => {
     await recordLearning('格林豪泰', 'housing', 'manual', 1)
     const r = await classifyWithChain('格林豪泰酒店', 'expense')

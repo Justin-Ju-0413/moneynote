@@ -2,6 +2,7 @@
 // OpenAI 兼容为基;Provider 适配器(P1-2 起)可在这一层扩展。
 import type { LLMConfig } from './types'
 import { createSSEParser } from './sse'
+import { formatChoices, rejectedFormat, type SchemaFormat } from './structured'
 
 export type LLMErrorKind = 'offline' | 'config' | 'timeout' | 'network' | 'http'
 
@@ -16,8 +17,7 @@ export interface LLMChatOptions {
   maxTokens?: number
   temperature?: number
   timeout?: number
-  /** 透传 OpenAI response_format(审计任务用 json_object) */
-  responseFormat?: 'json_object'
+  responseFormat?: 'json_object' | SchemaFormat
   /** 传入即启用流式(OpenAI 兼容 SSE);provider 忽略 stream 参数返回整包 JSON 时自动按非流式解析 */
   stream?: LLMStreamOptions
 }
@@ -42,6 +42,12 @@ type FetchLike = typeof fetch
 
 // 可注入的 HTTP transport(测试边界),默认全局 fetch
 let transport: FetchLike = fetch
+let session = new AbortController()
+
+export function cancelActiveLLMRequests() {
+  session.abort()
+  session = new AbortController()
+}
 
 /** 测试专用:替换底层 HTTP transport,返回重置函数。 */
 export function __setLLMTransport(next: FetchLike): () => void {
@@ -82,13 +88,15 @@ function normalizeUsage(raw: unknown): LLMUsage | undefined {
 }
 
 /** 解析单个 SSE data 载荷:取 delta.content 增量与末 chunk 可能携带的 usage;坏 JSON 容错为空。 */
-function parseStreamEvent(data: string): { delta: string | null; usage?: LLMUsage } {
+function parseStreamEvent(data: string): { delta: string | null; usage?: LLMUsage; rejected?: boolean } {
   try {
     const obj = JSON.parse(data) as {
-      choices?: { delta?: { content?: unknown } }[]
+      choices?: { delta?: { content?: unknown; refusal?: string }; finish_reason?: string }[]
       usage?: unknown
     }
-    const d = obj.choices?.[0]?.delta?.content
+    const choice = obj.choices?.[0]
+    if (choice?.delta?.refusal || ['length', 'content_filter'].includes(choice?.finish_reason ?? '')) return { delta: null, rejected: true }
+    const d = choice?.delta?.content
     return { delta: typeof d === 'string' ? d : null, usage: normalizeUsage(obj.usage) }
   } catch {
     return { delta: null } // 坏行容错:provider 偶发非 JSON data(心跳/注释),跳过
@@ -111,6 +119,7 @@ async function readStreamedChat(
   let content = ''
   let usage: LLMUsage | undefined
   let sawDone = false
+  let rejected = false
 
   const consume = (events: string[]): boolean => {
     for (const data of events) {
@@ -119,7 +128,8 @@ async function readStreamedChat(
         return false
       }
       const ev = parseStreamEvent(data)
-      if (ev.delta) {
+      if (ev.rejected) rejected = true
+      if (ev.delta && !rejected) {
         content += ev.delta
         onDelta?.(ev.delta)
       }
@@ -144,12 +154,12 @@ async function readStreamedChat(
       reader.releaseLock()
     } catch { /* noop */ }
   }
-  return { content: content || null, usage }
+  return { content: rejected ? null : content || null, usage }
 }
 
 export async function llmChat(config: LLMConfig, opts: LLMChatOptions): Promise<LLMChatResult> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { content: null, errorKind: 'offline' }
-  if (!config.apiKey || !config.endpoint || !config.model) {
+  if (!config.enabled || !config.apiKey || !config.endpoint || !config.model) {
     return { content: null, errorKind: 'config' }
   }
 
@@ -160,27 +170,33 @@ export async function llmChat(config: LLMConfig, opts: LLMChatOptions): Promise<
     max_tokens: opts.maxTokens ?? config.maxTokens ?? 512,
     temperature: opts.temperature ?? config.temperature ?? 0.1,
   }
-  if (opts.responseFormat) {
-    body.response_format = { type: opts.responseFormat }
-  }
   if (opts.stream) {
     body.stream = true
   }
 
   try {
-    const response = await transport(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.apiKey}`,
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(opts.timeout ?? config.timeout ?? 15000),
-    })
-
-    if (!response.ok) {
-      return { content: null, errorKind: 'http', errorMessage: httpErrorMessage(response.status) }
+    const formats = typeof opts.responseFormat === 'object'
+      ? formatChoices(url, config, opts.responseFormat)
+      : [{ value: opts.responseFormat, unsupported() {} }]
+    const signal = AbortSignal.any([session.signal, AbortSignal.timeout(opts.timeout ?? config.timeout ?? 15000)])
+    let response: Response | undefined
+    for (const [i, format] of formats.entries()) {
+      signal.throwIfAborted()
+      const value = format.value
+      body.response_format = value === 'json_object' ? { type: value } : value
+      response = await transport(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` },
+        body: JSON.stringify(body),
+        signal,
+      })
+      if (response.ok) break
+      if (i + 1 === formats.length || !await rejectedFormat(response)) {
+        return { content: null, errorKind: 'http', errorMessage: httpErrorMessage(response.status) }
+      }
+      format.unsupported()
     }
+    if (!response?.ok) return { content: null, errorKind: 'http' }
 
     // 流式请求 + provider 确实返回 SSE -> 流式聚合;
     // content-type 不是 text/event-stream(provider 忽略 stream 参数回整包 JSON)或无 body -> 自动降级为非流式解析
@@ -190,10 +206,12 @@ export async function llmChat(config: LLMConfig, opts: LLMChatOptions): Promise<
     }
 
     const data = await response.json()
-    const content = data.choices?.[0]?.message?.content
+    const choice = data.choices?.[0]
+    const content = choice?.message?.content
     // C3: 透出 token 用量(OpenAI 兼容响应含 usage;缺失则 undefined,零影响)
     const usage = normalizeUsage(data.usage)
-    return { content: content ?? null, usage }
+    const rejected = choice?.message?.refusal || ['length', 'content_filter'].includes(choice?.finish_reason)
+    return { content: !rejected && typeof content === 'string' ? content : null, usage }
   } catch (err) {
     if (err instanceof DOMException && err.name === 'TimeoutError') {
       return { content: null, errorKind: 'timeout' }
