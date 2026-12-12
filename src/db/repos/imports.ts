@@ -1,3 +1,4 @@
+import { removeEntries } from './commands'
 import Dexie from 'dexie'
 import { recordLearning } from '@/nlp/learningRules'
 import { db } from '@/db'
@@ -185,13 +186,7 @@ export function undoBatch(preview: UndoPreview) {
     if (JSON.stringify(current) !== JSON.stringify(preview)) throw new Error('账本已变化，请重新预览撤销范围。')
     if (!current.removable.length) throw new Error('没有可以撤销的记录。')
     const removed = new Set(current.removable)
-    await db.transactions.bulkDelete(current.removable)
-    await db.dedupRecords.where('status').equals('PENDING')
-      .filter(r => removed.has(r.entryAId) || removed.has(r.entryBId)).delete()
-    await db.aiSuggestions.where('status').equals('pending')
-      .filter(s => s.transactionIds.some(id => removed.has(id))).modify({ status: 'dismissed' })
-    await db.chatMessages.filter(m => m.card?.status === 'pending' && m.card.txId !== undefined && removed.has(m.card.txId))
-      .modify(m => { if (m.card) m.card.status = 'cancelled' })
+    await removeEntries(current.removable)
     batch.undo = { at: Date.now(), removed: removed.size, changed: current.changed, missing: current.missing }
     for (const line of batch.receipt) {
       if (line.transactionId !== undefined && removed.has(line.transactionId)) line.undone = true

@@ -37,7 +37,7 @@ test('刷新后续办，保留分类与修改。撤销预览失效时要求重�
   await other.goto('/history')
   await other.getByText('一份早餐').click()
   const edit = other.getByRole('dialog', { name: '编辑记录' })
-  await edit.locator('input[type="text"]').fill('修改后保留')
+  await edit.getByLabel('编辑备注').fill('修改后保留')
   await edit.getByRole('button', { name: '保存' }).click()
   await expect(other.getByText('修改后保留')).toBeVisible()
   await preview.getByRole('button', { name: '确认撤销' }).click()

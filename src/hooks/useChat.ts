@@ -8,7 +8,10 @@ import type { ChatContext, ChatIntentResult } from '@/llm/chatPrompt'
 import { parseInput } from '@/nlp'
 import { matchLearningRule, recordLearning, recordRuleHit } from '@/nlp/learningRules'
 import { validCategoriesFor } from '@/llm/types'
-import { getRecentTransactions, getTransactionsByTypeInRange } from '@/db/repos/transactions'
+import { getRecentTransactions, getTransactionsByDateRange, updateTransaction, deleteTransaction, addTransaction } from '@/db/repos/transactions'
+import { writeTables } from '@/db/repos/commands'
+import { validEntry, monthRange } from '@/utils/ledger'
+import { computeRangeStats } from '@/db/repos/stats'
 import { getCategories } from '@/db/repos/categories'
 import * as log from '@/utils/log'
 import { useLLMSettings } from './useLLMSettings'
@@ -45,37 +48,17 @@ export function useChatStreamText(): string {
 // (大库时每发一条消息都 O(全表),这是 ROADMAP 标注的全量聚合债)
 async function buildContext(): Promise<ChatContext> {
   const now = dayjs()
-  const monthStart = now.startOf('month').format('YYYY-MM-DD')
-  const monthEnd = now.endOf('month').format('YYYY-MM-DD')
-  const lastMonthStart = now.subtract(1, 'month').startOf('month').format('YYYY-MM-DD')
-  const lastMonthEnd = now.subtract(1, 'month').endOf('month').format('YYYY-MM-DD')
   const today = now.format('YYYY-MM-DD')
-
-  const recent = await getRecentTransactions(20)
-  const cats = await getCategories()
-  const categoryMap: Record<string, string> = {}
-  for (const c of cats) categoryMap[c.id] = c.name
-
-  // 本月支出:一次索引查询同时算月总、分类汇总、今日支出
-  const monthExpenseTx = await getTransactionsByTypeInRange('expense', monthStart, monthEnd)
-  let monthExpense = 0
-  let todayExpense = 0
-  const monthCategorySums: Record<string, number> = {}
-  for (const t of monthExpenseTx) {
-    monthExpense += t.amount
-    monthCategorySums[t.category] = (monthCategorySums[t.category] ?? 0) + t.amount
-    if (t.date === today) todayExpense += t.amount
-  }
-
-  // 本月收入
-  const monthIncome = (await getTransactionsByTypeInRange('income', monthStart, monthEnd))
-    .reduce((s, t) => s + t.amount, 0)
-
-  // 上月支出
-  const lastMonthExpense = (await getTransactionsByTypeInRange('expense', lastMonthStart, lastMonthEnd))
-    .reduce((s, t) => s + t.amount, 0)
-
-  return { recentTransactions: recent, monthExpense, monthIncome, lastMonthExpense, todayExpense, monthCategorySums, categoryMap }
+  return db.transaction('r', db.transactions, db.categories, async () => {
+    const [recentTransactions, cats, month, previous] = await Promise.all([
+      getRecentTransactions(20), getCategories(), getTransactionsByDateRange(...monthRange(today)),
+      getTransactionsByDateRange(...monthRange(now.subtract(1, 'month').format('YYYY-MM-DD'))),
+    ])
+    const stats = computeRangeStats(month)
+    return { recentTransactions, monthExpense: stats.totalExpense, monthIncome: stats.totalIncome,
+      lastMonthExpense: computeRangeStats(previous).totalExpense, todayExpense: stats.byDate[today] ?? 0,
+      monthCategorySums: stats.byCategory, categoryMap: Object.fromEntries(cats.map(c => [c.id, c.name])) }
+  })
 }
 
 // LLMParseResult -> ParsedTransaction(卡片展示与确认入库用)
@@ -130,8 +113,8 @@ export function useChat() {
     setSending(true)
 
     try {
-      const allMsgs = await db.chatMessages.orderBy('createdAt').toArray()
-      const history = allMsgs.map((m) => ({ role: m.role, content: m.content }))
+      const allMsgs = await db.chatMessages.orderBy('createdAt').reverse().limit(10).toArray()
+      const history = allMsgs.reverse().map((m) => ({ role: m.role, content: m.content }))
       const context = await buildContext()
 
       let intentResult: ChatIntentResult | null = null
@@ -182,11 +165,10 @@ export function useChat() {
   const confirmCard = useCallback(async (messageId: number) => {
     // The confirmed badge is a durable receipt: a reload must see both entry and rule.
     let learningFailed = false
-    const commit = () => db.transaction('rw', [db.chatMessages, db.transactions, db.categories, db.learningRules], async () => {
+    const commit = () => db.transaction('rw', [...writeTables(), db.learningRules], async () => {
       const msg = await db.chatMessages.get(messageId)
       if (!msg?.card || msg.card.status !== 'pending') return
       const card = msg.card
-      const now = Date.now()
       const invalidate = async () => {
         await db.chatMessages.update(messageId, {
           card: { ...card, status: 'cancelled' }, content: '交易或分类已变化，本次操作已取消，请重新核对。',
@@ -197,16 +179,16 @@ export function useChat() {
         if (!tx || !card.snapshot || JSON.stringify(tx) !== JSON.stringify(card.snapshot)) return invalidate()
         if (card.kind === 'modify') {
           const next = { ...tx, ...card.changes }
-          if ((await db.categories.get(next.category))?.type !== next.type) return invalidate()
+          if (!validEntry(next) || (await db.categories.get(next.category))?.type !== next.type) return invalidate()
         }
       }
       if (card.kind === 'record' && card.parsed) {
         const p = card.parsed
-        if (!p.amount || !Number.isFinite(p.amount) || p.amount <= 0 ||
+        if (!p.amount || !validEntry({ ...p, amount: p.amount, time: p.time || undefined }) ||
             (await db.categories.get(p.category))?.type !== p.type) return invalidate()
-        await db.transactions.add({
+        await addTransaction({
           amount: p.amount, category: p.category, date: p.date, time: p.time || undefined,
-          note: p.note, type: p.type, rawInput: p.rawInput, createdAt: now, updatedAt: now,
+          note: p.note, type: p.type, rawInput: p.rawInput,
         })
         const merchant = p.note || p.rawInput
         if (!learningFailed && merchant?.trim()) {
@@ -218,9 +200,9 @@ export function useChat() {
           }
         }
       } else if (card.kind === 'modify' && card.txId !== undefined && card.changes) {
-        await db.transactions.update(card.txId, { ...card.changes, updatedAt: now })
+        await updateTransaction(card.txId, card.changes, card.snapshot)
       } else if (card.kind === 'delete' && card.txId !== undefined) {
-        await db.transactions.delete(card.txId)
+        await deleteTransaction(card.txId, card.snapshot)
       }
       await db.chatMessages.update(messageId, {
         card: { ...card, status: 'confirmed' },

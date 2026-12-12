@@ -8,12 +8,10 @@ import { promptVersionKey } from '@/llm/promptVersion'
 import { recordLearning, matchLearningRule, deleteLearningRule, promoteToKeyword } from '@/nlp/learningRules'
 import { contentKey } from '@/utils/hash'
 
+import { entryFields as fields, removeEntries } from './commands'
+
 const validity = 7 * 24 * 60 * 60 * 1000
 const stale = '建议已过期或关联交易有变化，请重新分析。'
-
-function fields(t: Transaction) {
-  return [t.id, t.createdAt, t.updatedAt, t.importBatchId, t.type, t.category, t.amount, t.date, t.time, t.note]
-}
 
 export async function auditKey(config: LLMConfig, task: AuditTask, rows: Transaction[]) {
   return promptVersionKey(await contentKey([normalizeEndpoint(config.endpoint), config.model,
@@ -111,12 +109,7 @@ export function applyReviewed(suggestion: AiSuggestion) {
           if (after) undo.learning = { before, after }
         }
       } else {
-        const removed = new Set(ids.slice(1))
-        await db.transactions.bulkDelete(ids.slice(1))
-        await db.dedupRecords.where('status').equals('PENDING')
-          .filter(r => removed.has(r.entryAId) || removed.has(r.entryBId)).delete()
-        await db.chatMessages.filter(m => m.card?.status === 'pending' && m.card.txId !== undefined && removed.has(m.card.txId))
-          .modify(m => { if (m.card) m.card.status = 'cancelled' })
+        await removeEntries(ids.slice(1))
       }
       const touched = new Set(current.type === 'category' ? ids : ids.slice(1))
       await db.aiSuggestions.where('status').equals('pending')

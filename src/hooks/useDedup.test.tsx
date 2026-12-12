@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { useDedup } from './useDedup'
 import { db } from '@/db'
@@ -19,6 +19,22 @@ describe('useDedup', () => {
     await Promise.all([
       db.transactions.clear(), db.dedupRecords.clear(), db.dedupStrategies.clear(),
     ])
+  })
+
+  it('审核写入失败则删除回滚，过期的预览不能删除已改动交易', async () => {
+    await addTx({})
+    const second = await addTx({})
+    const { result } = renderHook(() => useDedup())
+    await act(async () => { await result.current.detect() })
+    await waitFor(() => expect(result.current.pendingRecords).toHaveLength(1))
+    const record = result.current.pendingRecords[0]
+    const spy = vi.spyOn(db.dedupRecords, 'update').mockRejectedValueOnce(new Error('quota'))
+    try { await expect(result.current.handleDuplicate(record, 'MERGE_KEEP_A')).rejects.toThrow('quota') }
+    finally { spy.mockRestore() }
+    expect(await db.transactions.count()).toBe(2)
+    await db.transactions.update(second, { amount: 1 })
+    await expect(result.current.handleDuplicate(record, 'MERGE_KEEP_A')).rejects.toThrow('记录已变化')
+    expect(await db.transactions.count()).toBe(2)
   })
 
   it('空库 detect 返回 0 且确保默认策略落库', async () => {

@@ -6,7 +6,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { useDedup } from '@/hooks/useDedup'
 import { useToast } from '@/components/ui/toast-context'
-import { db } from '@/db'
+import { restoreEntry } from '@/db/repos/commands'
 import { recordLearning } from '@/nlp/learningRules'
 import { formatAmountSigned } from '@/utils/format'
 import { updateTransaction, deleteTransaction } from '@/db/repos/transactions'
@@ -20,6 +20,10 @@ export function HistoryPage() {
   const { showToast } = useToast()
   const { pendingRecords, txMap, detect, handleDuplicate } = useDedup()
 
+  const undo = (tx: Transaction) => ({ label: '撤销', onClick: async () => {
+    try { await restoreEntry(tx) } catch { showToast('记录已变化，无法恢复', 'error') }
+  } })
+
   const handleDetect = async () => {
     setDedupBusy(true)
     const count = await detect()
@@ -28,17 +32,19 @@ export function HistoryPage() {
   }
 
   const handleDedupAction = async (record: DedupRecord, action: 'MERGE_KEEP_A' | 'MERGE_KEEP_B' | 'IGNORE') => {
-    const deleted = await handleDuplicate(record, action)
+    let deleted
+    try { deleted = await handleDuplicate(record, action) }
+    catch { showToast('记录已变化或无法合并，请重新检测', 'error'); return }
     showToast(
       action === 'IGNORE' ? '已忽略' : '已合并',
       'success',
-      deleted ? { label: '撤销', onClick: () => db.transactions.put(deleted) } : undefined,
+      deleted ? undo(deleted) : undefined,
     )
   }
 
   const handleSave = async (id: number, data: Partial<Transaction>) => {
     const old = editTransaction
-    await updateTransaction(id, data)
+    await updateTransaction(id, data, old!)
     // 学习：用户改分类（category 变化且有效）沉淀为 manual 规则（失败仅告警，不得阻断保存）
     if (old && data.category && data.category !== old.category) {
       const merchant = (data.note ?? old.note ?? '') || old.rawInput || ''
@@ -55,8 +61,8 @@ export function HistoryPage() {
 
   const handleDelete = async (id: number) => {
     const tx = editTransaction
-    await deleteTransaction(id)
-    showToast('已删除', 'success', tx ? { label: '撤销', onClick: () => db.transactions.put(tx) } : undefined)
+    await deleteTransaction(id, tx!)
+    showToast('已删除', 'success', tx ? undo(tx) : undefined)
     setEditTransaction(null)
   }
 

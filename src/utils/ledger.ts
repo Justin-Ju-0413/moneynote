@@ -9,6 +9,13 @@ export function parseMoney(text: string): number | null {
   return Number.isSafeInteger(cents) && Math.round(cents / 100 * 100) === cents ? cents / 100 : null
 }
 
+export function validEntry(t: Pick<Transaction, 'date' | 'amount' | 'type' | 'time'>) {
+  return (t.type === 'expense' || t.type === 'income') && t.amount > 0 &&
+    parseMoney(String(t.amount)) === t.amount && /^\d{4}-\d{2}-\d{2}$/.test(t.date) &&
+    dayjs(t.date).format('YYYY-MM-DD') === t.date &&
+    (!t.time || /^([01]?\d|2[0-3]):[0-5]\d$/.test(t.time))
+}
+
 export function cents(amount: number) {
   return Math.round(amount * 100)
 }

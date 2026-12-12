@@ -1,4 +1,4 @@
-import dayjs from 'dayjs'
+import { addTransaction } from './transactions'
 import { db } from '@/db'
 import type { Transaction } from '@/db/types'
 import { parseMoney } from '@/utils/ledger'
@@ -18,17 +18,7 @@ export function entryFromTransaction(tx: Transaction, today: string): QuickEntry
 export function saveQuickEntry(entry: QuickEntry) {
   const amount = parseMoney(entry.amount)
   if (!amount) throw new Error('金额必须大于零，最多保留两位小数')
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.date) || dayjs(entry.date).format('YYYY-MM-DD') !== entry.date) {
-    throw new Error('请选择有效日期')
-  }
-  return db.transaction('rw', db.transactions, db.categories, async () => {
-    const category = await db.categories.get(entry.category)
-    if (!category || category.type !== entry.type) throw new Error('分类已变化，请重新选择')
-    const now = Date.now()
-    // Repeating an imported entry creates a new, independent manual record.
-    return db.transactions.add({ amount, type: entry.type, category: category.id,
-      note: entry.note.trim(), date: entry.date, createdAt: now, updatedAt: now })
-  })
+  return addTransaction({ amount, type: entry.type, category: entry.category, note: entry.note.trim(), date: entry.date })
 }
 
 export function saveMonthlyBudget(category: string, text: string) {

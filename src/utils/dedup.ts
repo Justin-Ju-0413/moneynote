@@ -1,5 +1,6 @@
 // 模糊去重：基于相似度 + 时间窗的可配置查重
 // 移植自 finance-app src/services/dedup/DedupService.ts，适配 MoneyNote Transaction（date 为 "YYYY-MM-DD"）
+import dayjs from 'dayjs'
 import type { Transaction, DedupStrategy, DedupRecord, DedupTimeWindow, DedupMatchField } from '@/db/types'
 
 // 默认策略：同月内，金额/日期/备注综合相似度 >= 0.85 视为疑似重复
@@ -26,28 +27,27 @@ export function stringSimilarity(a: string, b: string): number {
 }
 
 // 周序号（ISO 风格近似）
-function getWeekNumber(date: Date): number {
-  const start = new Date(date.getFullYear(), 0, 1)
-  const diff = date.getTime() - start.getTime()
-  return Math.ceil((diff / (24 * 60 * 60 * 1000) + start.getDay() + 1) / 7)
+function getWeekNumber(date: dayjs.Dayjs) {
+  const start = date.startOf('year')
+  return Math.ceil((date.diff(start, 'day') + start.day() + 1) / 7)
 }
 
 // 两笔交易是否落在同一时间窗内
 export function isInSameTimeWindow(dateA: string, dateB: string, window: DedupTimeWindow | null): boolean {
   if (!window) return true
-  const a = new Date(dateA)
-  const b = new Date(dateB)
+  const a = dayjs(dateA)
+  const b = dayjs(dateB)
   switch (window) {
     case 'SAME_DAY':
       return dateA === dateB
     case 'SAME_WEEK':
-      return a.getFullYear() === b.getFullYear() && getWeekNumber(a) === getWeekNumber(b)
+      return a.year() === b.year() && getWeekNumber(a) === getWeekNumber(b)
     case 'SAME_MONTH':
       return dateA.slice(0, 7) === dateB.slice(0, 7)
     case 'SAME_QUARTER':
-      return a.getFullYear() === b.getFullYear() && Math.floor(a.getMonth() / 3) === Math.floor(b.getMonth() / 3)
+      return a.year() === b.year() && Math.floor(a.month() / 3) === Math.floor(b.month() / 3)
     case 'SAME_YEAR':
-      return a.getFullYear() === b.getFullYear()
+      return a.year() === b.year()
     default:
       return true
   }
@@ -83,12 +83,12 @@ function bucketKey(t: Transaction, window: DedupTimeWindow | null): string {
     case 'SAME_DAY': return t.date
     case 'SAME_MONTH': return t.date.slice(0, 7)
     case 'SAME_WEEK': {
-      const d = new Date(t.date)
-      return `${d.getFullYear()}-w${getWeekNumber(d)}`
+      const d = dayjs(t.date)
+      return `${d.year()}-w${getWeekNumber(d)}`
     }
     case 'SAME_QUARTER': {
-      const d = new Date(t.date)
-      return `${d.getFullYear()}-q${Math.floor(d.getMonth() / 3) + 1}`
+      const d = dayjs(t.date)
+      return `${d.year()}-q${Math.floor(d.month() / 3) + 1}`
     }
     case 'SAME_YEAR': return t.date.slice(0, 4)
     default: return ''
@@ -114,7 +114,7 @@ export function detectDuplicates(
   const exactGroups = new Map<string, Transaction[]>()
   for (const t of transactions) {
     if (t.id === undefined) continue
-    const key = `${t.amount}|${t.date}|${t.note ?? ''}`
+    const key = `${t.type}|${t.amount}|${t.date}|${t.note ?? ''}`
     const group = exactGroups.get(key)
     if (group) group.push(t)
     else exactGroups.set(key, [t])
@@ -137,7 +137,7 @@ export function detectDuplicates(
   // ② 模糊去重：按时间窗分桶，桶内 amount 升序 + 同号剪枝，跳过精确重复对
   const buckets = new Map<string, Transaction[]>()
   for (const t of transactions) {
-    const key = bucketKey(t, strategy.timeWindow)
+    const key = t.type + ':' + bucketKey(t, strategy.timeWindow)
     const bucket = buckets.get(key)
     if (bucket) bucket.push(t)
     else buckets.set(key, [t])
