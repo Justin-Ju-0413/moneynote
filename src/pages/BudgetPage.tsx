@@ -91,12 +91,12 @@ export function BudgetPage() {
                 <span className="text-2xl font-heading tabular-nums text-text">{yuan(cents(totalSpent))}</span>
                 <span className="text-xs text-text-muted tabular-nums">/ {yuan(cents(totalBudgetAmount))}</span>
               </div>
-              <div className="h-1.5 rounded-full bg-primary-100 overflow-hidden">
+              <div className="h-2.5 rounded-full bg-primary-100 overflow-hidden">
                 <div
                   className="h-full rounded-full transition-all duration-500"
                   style={{
                     width: `${Math.min(total.percent, 100)}%`,
-                    backgroundColor: tierBarColor(totalTier, 'var(--color-expense)'),
+                    backgroundColor: tierBarColor(totalTier, 'var(--color-primary-600)'),
                   }}
                 />
               </div>
@@ -104,20 +104,20 @@ export function BudgetPage() {
                 {totalTier === 'full' ? (
                   <span className="text-xs font-medium text-warning">预算已用完</span>
                 ) : totalTier === 'over' ? (
-                  <span className="text-[11px] tabular-nums inline-flex items-center rounded-full px-2.5 py-1 bg-danger/10 text-danger">
+                  <span className="text-xs tabular-nums inline-flex items-center rounded-full px-2.5 py-1 bg-danger/10 text-danger">
                     已超出 {yuan(-total.remaining)}
                   </span>
                 ) : totalTier === 'warning' ? (
-                  <span className="text-[11px] tabular-nums inline-flex items-center rounded-full px-2.5 py-1 bg-warning/10 text-warning">
+                  <span className="text-xs tabular-nums inline-flex items-center rounded-full px-2.5 py-1 bg-warning/10 text-warning">
                     已用 {Math.min(99, Math.round(total.percent))}%，接近预算
                   </span>
                 ) : (
-                  <span className="text-[11px] tabular-nums text-text-muted">
+                  <span className="text-xs tabular-nums text-text-muted">
                     剩余 {yuan(total.remaining)}
                   </span>
                 )}
                 {total.remaining > 0 && (
-                  <span className="text-[11px] tabular-nums text-text-muted">
+                  <span className="text-xs tabular-nums text-text-muted">
                     日均可用 {yuan(total.daily)} · 剩 {total.days} 天（含今天）
                   </span>
                 )}
@@ -150,7 +150,7 @@ export function BudgetPage() {
                   <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
                     <button className="truncate text-xs text-text" aria-label={'编辑预算 ' + c.name}>{c.name}</button>
                     {budgetAmount > 0 && (
-                      <span className="text-[10px] font-mono tabular-nums text-text-muted">
+                      <span className="text-xs font-mono tabular-nums text-text-muted">
                         {yuan(cents(spent))} / {yuan(cents(budgetAmount))}
                       </span>
                     )}
@@ -168,7 +168,7 @@ export function BudgetPage() {
                       </div>
                       {tier !== 'normal' && (
                         <span
-                          className={`text-[10px] tabular-nums mt-1.5 inline-flex items-center rounded-full px-2 py-0.5 ${
+                          className={`text-xs tabular-nums mt-1.5 inline-flex items-center rounded-full px-2 py-0.5 ${
                             tier === 'over' ? 'bg-danger/10 text-danger' : 'bg-warning/10 text-warning'
                           }`}
                         >
@@ -179,7 +179,7 @@ export function BudgetPage() {
                       )}
                     </>
                   ) : (
-                    <p className="text-[11px] text-text-muted">未设置预算</p>
+                    <p className="text-xs text-text-muted">未设置预算</p>
                   )}
                   {spent > 0 && <Link to={historyUrl(start, end, 'expense', c.id)} onClick={e => e.stopPropagation()}
                     className="mt-1 block py-1 text-xs text-accent" aria-label={'查看' + c.name + '支出明细'}>
@@ -197,7 +197,7 @@ export function BudgetPage() {
       <Dialog open={showDialog} onClose={() => { if (!saving) setShowDialog(false) }} title="设置预算">
         <div className="space-y-5">
           <div>
-            <label className="text-[11px] text-text-muted mb-1.5 block">
+            <label className="text-xs text-text-muted mb-1.5 block">
               {editBudget === 'total' ? '月度总预算' : `${getInfo(editBudget || 'other').name} 预算`}
             </label>
             <div className="flex items-center gap-2 rounded-input border border-primary-300/70 bg-bg px-3 py-2.5">
@@ -213,7 +213,7 @@ export function BudgetPage() {
             <p className="mt-2 text-xs text-text-muted">输入 0 可取消此项预算。</p>
             {inputAmount && limit === null && <p role="alert" className="mt-2 text-xs text-danger">请输入非负金额，最多保留两位小数</p>}
             {suggestion && suggestion.monthsWithData > 0 && (
-              <p className="text-[11px] text-text-muted mt-2 flex items-center gap-1.5">
+              <p className="text-xs text-text-muted mt-2 flex items-center gap-1.5">
                 <Lightbulb size={12} strokeWidth={1.75} className="text-primary-400 shrink-0" />
                 近 {suggestion.monthsWithData} 个月月均支出
                 <span className="font-mono tabular-nums text-text">¥{suggestion.average.toFixed(0)}</span>

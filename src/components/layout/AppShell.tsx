@@ -1,48 +1,51 @@
-import type { ReactNode } from 'react'
-import { NavLink } from 'react-router-dom'
+import { useState, type ReactNode } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
+import { EyeOff, Settings } from 'lucide-react'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { NAV_TABS } from '@/utils/constants'
+import { getRecentTransactions } from '@/db/repos/transactions'
+import type { Transaction } from '@/db/types'
+import { QuickEntryDialog } from '@/components/transaction/QuickEntryDialog'
+import { useToday } from '@/hooks/useToday'
+import { LedgerContext } from './ledger-context'
 import { BottomNav } from './BottomNav'
+import { useReviewCount } from '@/hooks/useReviewCount'
 
-interface AppShellProps {
-  children: ReactNode
-}
-
-export function AppShell({ children }: AppShellProps) {
-  return (
-    <div className="min-h-screen">
-      {/* 桌面侧边栏 */}
-      <aside className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:w-56 lg:border-r lg:border-primary-200/30 lg:bg-bg lg:z-20">
-        <div className="px-6 pt-10 pb-6">
-          <p className="font-heading text-sm text-heading">MoneyNote</p>
-          <p className="text-[10px] text-text-muted mt-1">智能记账</p>
-        </div>
-        <nav className="flex-1 px-3 space-y-1">
-          {NAV_TABS.map((tab) => (
-            <NavLink
-              key={tab.to}
-              to={tab.to}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-4 py-2.5 rounded-[10px] text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-primary-600 text-on-primary'
-                    : 'text-text-muted hover:text-accent hover:bg-primary-50/40'
-                }`
-              }
-            >
-              <tab.icon size={18} aria-hidden="true" />
-              {tab.label}
-            </NavLink>
-          ))}
+export function AppShell({ children }: { children: ReactNode }) {
+  const today = useToday()
+  const location = useLocation()
+  const selected = new URLSearchParams(location.search).get('month')
+  const month = selected && /^\d{4}-(0[1-9]|1[0-2])$/.test(selected) ? selected : today.slice(0,7)
+  const [quick, setQuick] = useState<{ repeat?: Transaction } | null>(null)
+  const [hidden, setHidden] = useState(() => localStorage.getItem('hideAmounts') === 'true')
+  const recent = useLiveQuery(() => getRecentTransactions(10), [])
+  const counts = useReviewCount(month)
+  const toggle = () => {
+    localStorage.setItem('hideAmounts', String(!hidden))
+    setHidden(!hidden)
+  }
+  const enter = (repeat?: Transaction) => setQuick({ repeat })
+  const context = { today, month, hidden, toggle, enter, counts }
+  return <LedgerContext.Provider value={context}>
+    <div className="min-h-dvh" data-private={hidden}>
+      <aside className="rail hidden lg:flex">
+        <div className="flex items-center gap-3 font-bold text-[22px] tracking-tight px-3 pt-2 pb-9"><img alt="" src="/favicon.svg" width={32} height={32} />MoneyNote</div>
+        <nav aria-label="主导航" className="flex-1 space-y-1">
+          {NAV_TABS.map(t => <NavLink end key={t.to} className="nav-row" to={t.to === '/review' && selected ? t.to+'?month='+month : t.to}>
+            <t.icon size={20} strokeWidth={1.8} />{t.label}
+            {t.to === '/review' && counts.total > 0 && <span className="ml-auto text-warning">{counts.total}</span>}
+          </NavLink>)}
         </nav>
+        <NavLink className="nav-row" to="/settings"><Settings size={20} />设置</NavLink>
       </aside>
-
-      {/* 主内容区 */}
-      <main className="pb-20 lg:pb-8 lg:pl-56">
-        <div className="max-w-4xl mx-auto">
-          {children}
-        </div>
-      </main>
+      <main className="main-area"><div className="mx-auto max-w-[1440px]">{hidden && location.pathname !== '/' && location.pathname !== '/settings'
+          ? <section className="mx-auto max-w-md text-center pt-[18vh] px-4">
+              <EyeOff size={36} className="mx-auto text-text-muted" />
+              <h1 className="text-xl font-semibold my-5">金额已隐藏</h1>
+              <button className="bg-primary-600 text-on-primary rounded-button px-5 py-3" onClick={toggle}>显示金额并继续</button>
+            </section> : children}</div></main>
       <BottomNav />
+      {quick && <QuickEntryDialog today={today} repeat={quick.repeat} recent={hidden ? [] : recent ?? []} onClose={() => setQuick(null)} />}
     </div>
-  )
+  </LedgerContext.Provider>
 }

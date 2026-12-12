@@ -8,7 +8,7 @@ test.describe('首页聊天记账', () => {
     await configureLLM(page)
     await page.goto('/')
 
-    await page.getByPlaceholder(/和助手聊聊/).fill('打车15')
+    await page.getByLabel("和助手聊聊").fill('打车15')
     await page.getByRole('button', { name: '发送' }).click()
 
     await page.getByText('记一笔打车支出 ¥15?').waitFor()
@@ -25,20 +25,20 @@ test.describe('首页聊天记账', () => {
     await page.goto('/')
 
     // record
-    await page.getByPlaceholder(/和助手聊聊/).fill('打车15')
+    await page.getByLabel("和助手聊聊").fill('打车15')
     await page.getByRole('button', { name: '发送' }).click()
     await page.getByRole('button', { name: '确认记录' }).click()
     await page.getByText('已记录').waitFor()
 
     // modify:mock 返回修改 50 的卡片
-    await page.getByPlaceholder(/和助手聊聊/).fill('把刚才那笔改成50')
+    await page.getByLabel("和助手聊聊").fill('把刚才那笔改成50')
     await page.getByRole('button', { name: '发送' }).click()
     await page.getByRole('button', { name: '确认修改' }).click()
     await page.getByText('已修改').waitFor()
     await expect(page.getByRole('link', { name: /本月支出/ })).toContainText('¥50.00')
 
     // delete:mock 返回删除卡片
-    await page.getByPlaceholder(/和助手聊聊/).fill('删掉刚才那笔')
+    await page.getByLabel("和助手聊聊").fill('删掉刚才那笔')
     await page.getByRole('button', { name: '发送' }).click()
     await page.getByRole('button', { name: '确认删除' }).click()
     await page.getByText('已删除').waitFor()

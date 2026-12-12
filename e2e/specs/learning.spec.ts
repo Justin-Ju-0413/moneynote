@@ -4,7 +4,7 @@ test.describe('AI 学习规则', () => {
   test('设置页学习规则可见且可删除', async ({ page }) => {
     // 准备：通过首页聊天记录一笔，生成 manual 规则（本地 NLP 回退，无需 LLM）
     await page.goto('/')
-    await page.getByPlaceholder(/和助手聊聊/).fill('测试商户奶茶20')
+    await page.getByLabel("和助手聊聊").fill('测试商户奶茶20')
     await page.getByRole('button', { name: '发送' }).click()
     await page.getByRole('button', { name: '确认记录' }).waitFor()
     await page.getByRole('button', { name: '确认记录' }).click()

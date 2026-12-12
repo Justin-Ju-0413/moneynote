@@ -36,7 +36,7 @@ test('停用后重载仍为本地模式，保留配置但聊天和审计均不�
   await expect(page.getByRole('status')).toContainText('仅使用本地规则')
   await expect(page.getByText(/本地规则 · 置信度/)).toBeVisible()
   await page.goto('/')
-  await page.getByPlaceholder(/和助手聊聊/).fill('地铁6')
+  await page.getByLabel("和助手聊聊").fill('地铁6')
   await page.getByRole('button', { name: '发送' }).click()
   await expect(page.getByRole('button', { name: '确认记录' })).toBeVisible()
   expect(calls).toEqual([])

@@ -5,7 +5,7 @@ async function start(page: Page) {
   await page.clock.setFixedTime(new Date(2026, 6, 15, 12))
   await page.goto('/')
   await expect(page).toHaveTitle(/MoneyNote/)
-  await expect(page.getByRole('heading', { name: '记账' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '总览' })).toBeVisible()
 }
 
 async function enter(page: Page, amount: string, note: string, date: string, income = false) {

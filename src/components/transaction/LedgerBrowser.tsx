@@ -42,6 +42,10 @@ function LedgerResults({ filters, active, onEdit }: {
       <span className="text-expense">支出 {yuan(summary.expense)}</span>
       <span className="text-income">收入 {yuan(summary.income)}</span>
     </p>}
+    <div className="hidden md:flex items-center gap-3 px-1 py-2 border-b border-primary-200 text-sm font-medium text-text-secondary">
+      <span className="flex-1 pl-11">交易说明</span><span className="w-[16%]">分类</span><span className="w-[18%]">交易时间</span>
+      <span className="w-[12%]">来源</span><span className="w-[15%] text-right">金额</span><span className="w-[15px]" />
+    </div>
     <TransactionList transactions={rows} onItemClick={onEdit} footer={<div ref={sentinel} className="h-4" />} />
   </div>
 }

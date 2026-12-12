@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { MessageSquareText, ChartPie, ReceiptText, Wallet, Sparkles, Settings } from 'lucide-react'
+import { House, ChartColumn, ReceiptText, Wallet, Sparkles, CircleCheck } from 'lucide-react'
 
 // icon 字段存 categoryIcons.ts 的映射 key（按 id 渲染 lucide 图标），不再存 emoji
 export const CATEGORY_MAP: Record<string, { name: string; icon: string; color: string }> = {
@@ -35,12 +35,12 @@ export interface NavTab {
 
 // 导航：每项带 lucide 图标，桌面侧栏/移动底栏共用
 export const NAV_TABS: NavTab[] = [
-  { to: '/', label: '记账', icon: MessageSquareText },
-  { to: '/stats', label: '统计', icon: ChartPie },
+  { to: '/', label: '总览', icon: House },
   { to: '/history', label: '明细', icon: ReceiptText },
+  { to: '/review', label: '核对', icon: CircleCheck },
+  { to: '/stats', label: '统计', icon: ChartColumn },
   { to: '/budget', label: '预算', icon: Wallet },
-  { to: '/ai-workspace', label: 'AI', icon: Sparkles },
-  { to: '/settings', label: '设置', icon: Settings },
+  { to: '/ai-workspace', label: 'AI 助手', icon: Sparkles },
 ]
 
 // 应用版本号：package.json 与设置页「关于」均引用此常量，保持单一来源

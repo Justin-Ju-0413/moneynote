@@ -17,7 +17,7 @@ export function CategoryIcon({ category, size = 'md' }: CategoryIconProps) {
   const Icon = CATEGORY_ICONS[category]
   return (
     <div
-      className={`flex items-center justify-center rounded-xl shrink-0 ${SIZES[size]}`}
+      className={`flex items-center justify-center rounded-full shrink-0 ${SIZES[size]}`}
       style={{ backgroundColor: `${info.color}1A`, color: info.color }}
       role="img"
       aria-label={info.name}

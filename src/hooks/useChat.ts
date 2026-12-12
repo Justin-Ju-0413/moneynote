@@ -101,8 +101,9 @@ export function useChat() {
   const { config } = useLLMSettings()
   const [sending, setSending] = useState(false)
 
+  const [pageSize, setPageSize] = useState(40)
   const messages = (useLiveQuery(
-    () => db.chatMessages.orderBy('createdAt').toArray(),
+    async () => (await db.chatMessages.orderBy('createdAt').reverse().limit(pageSize).toArray()).reverse(), [pageSize],
   ) ?? []) as ChatMessage[]
 
   const sendMessage = useCallback(async (text: string) => {
@@ -233,6 +234,7 @@ export function useChat() {
 
   return {
     messages,
+    loadEarlier: messages.length === pageSize ? () => setPageSize(n => n + 40) : undefined,
     sending,
     sendMessage,
     confirmCard,

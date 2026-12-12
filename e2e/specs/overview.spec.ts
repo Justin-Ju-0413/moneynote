@@ -1,0 +1,20 @@
+import { expect, test } from '@playwright/test'
+
+test('总览在对话后保留交易，遮盖金额，切换月份并进入编辑', async ({page}) => {
+  await page.clock.setFixedTime(new Date(2026, 6, 15, 12))
+  await page.goto('/')
+  await page.getByLabel('和助手聊聊').fill('打车15')
+  await page.getByRole('button', {name:'发送'}).click()
+  await page.getByRole('button', {name:'确认记录'}).click()
+  await expect(page.getByText('已记录')).toBeVisible()
+  await expect(page.locator('.recent-row')).toContainText('15.00')
+  await page.getByRole('button', {name:'隐藏金额'}).click()
+  await expect(page.locator('main')).not.toContainText('15.00')
+  await page.reload()
+  await page.getByRole('button', {name:'显示金额'}).click()
+  await page.getByLabel('选择月份').fill('2026-06')
+  await expect(page.locator('.recent-row')).toHaveCount(0)
+  await page.getByLabel('选择月份').fill('2026-07')
+  await page.locator('.recent-row a').click()
+  await expect(page.getByLabel('编辑金额')).toHaveValue('15')
+})

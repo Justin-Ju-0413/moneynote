@@ -7,6 +7,7 @@ import { UpdatePrompt } from '@/components/ui/UpdatePrompt'
 
 // 路由级懒加载：把 recharts(统计页)/表格解析器(设置页)等拆出首屏 bundle
 const HomePage = lazy(() => import('@/pages/HomePage').then((m) => ({ default: m.HomePage })))
+const ReviewPage = lazy(() => import('@/pages/ReviewPage'))
 const StatsPage = lazy(() => import('@/pages/StatsPage').then((m) => ({ default: m.StatsPage })))
 const HistoryPage = lazy(() => import('@/pages/HistoryPage').then((m) => ({ default: m.HistoryPage })))
 const BudgetPage = lazy(() => import('@/pages/BudgetPage').then((m) => ({ default: m.BudgetPage })))
@@ -31,6 +32,7 @@ function AnimatedRoutes() {
       <Suspense fallback={PageFallback}>
         <Routes location={location}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/review" element={<ReviewPage />} />
           <Route path="/stats" element={<StatsPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/budget" element={<BudgetPage />} />
