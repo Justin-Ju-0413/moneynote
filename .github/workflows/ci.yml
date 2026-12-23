@@ -17,6 +17,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # 生产依赖高危漏洞门禁（dev 依赖里的 workbox/minimatch 中危无修复路径，不纳入）
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm test
       - run: npm run test:coverage   # 带阈值门（@vitest/coverage-v8）

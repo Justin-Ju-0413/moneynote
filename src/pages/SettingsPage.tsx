@@ -16,6 +16,7 @@ import { AppearanceCard } from '@/components/settings/AppearanceCard'
 import { TemplateListCard } from '@/components/settings/TemplateListCard'
 import { db } from '@/db'
 import { getAllTransactions } from '@/db/repos/transactions'
+import { clearAllData } from '@/db/repos/maintenance'
 import type { BillTemplate } from '@/db/types'
 import { exportToCSV, exportToJSON, downloadFile } from '@/utils/export'
 import { APP_VERSION } from '@/utils/constants'
@@ -143,14 +144,11 @@ export function SettingsPage() {
   const handleClearData = () => {
     setConfirmAction({
       title: '清除所有数据',
-      message: '确定清除全部交易、预算、退款关联、月结、核对记录、对话、草稿、历史回执和缓存吗？已有备份仍将保留。',
+      message: '确定清除全部交易、预算、退款关联、月结、核对记录、对话、草稿、历史回执、AI 用量记录、AI 建议、疑似重复记录、学习规则和缓存吗？分类、账单模板、去重策略、设置（含 AI 配置）和已有备份仍将保留。',
       confirmText: '清除',
       danger: true,
       onConfirm: async () => {
-        const tables = [db.transactions, db.budgets, db.reviewDecisions, db.monthClosures, db.refundLinks, db.aiSuggestions, db.dedupRecords, db.chatMessages, db.auditCache, db.classificationCache, db.parseCache, db.importBatches, db.importDrafts]
-        await db.transaction('rw', tables, async () => {
-          for (const table of tables) await table.clear()
-        })
+        await clearAllData()
         showToast('数据已清除')
       },
     })
@@ -183,7 +181,7 @@ export function SettingsPage() {
     },
     {
       title: '清除所有数据',
-      desc: '删除交易、预算、退款关联、月结、对话、导入记录和缓存，建议先备份',
+      desc: '删除交易、预算、退款关联、月结、核对记录、对话、导入记录、AI 建议、疑似重复记录、学习规则、AI 用量和缓存；保留分类、模板、去重策略、设置与备份，建议先备份',
       action: handleClearData,
       danger: true,
     },
