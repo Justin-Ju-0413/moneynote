@@ -23,7 +23,7 @@ test.describe('设置页 危险区', () => {
 
     // 危险区：入口文案说明范围 → 确认弹窗 → 清除
     await page.getByRole('tab', { name: '危险区', exact: true }).click()
-    await expect(page.getByText(/保留分类、模板、设置与备份/)).toBeVisible()
+    await expect(page.getByText(/保留分类、模板、去重策略、设置与备份/)).toBeVisible()
     await page.getByText('清除所有数据', { exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '清除所有数据' })
     await dialog.waitFor()

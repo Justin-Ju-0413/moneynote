@@ -1,5 +1,6 @@
 import { db } from '@/db'
 import { deriveCoreWord } from '@/nlp/learningRules'
+import { withAutoBackupPaused } from '@/utils/backup'
 
 /**
  * 「清除所有数据」的范围：账本、AI 沉淀与缓存、导入会话。
@@ -16,6 +17,8 @@ export const CLEARED_TABLES = [
  * 清除全部用户数据（单事务，要么全清要么不动）。
  * 学习规则删除前先撤回其提炼进分类的 keywords（与 deleteLearningRule 同口径：
  * 只撤回由规则提炼且仍是当前核心词的词），用户自建与内置关键词不受影响。
+ * 清空期间暂停自动备份：backup.ts 在 5 张表上挂了 deleting 钩子，不暂停的话 60 秒后会生成
+ * 一份空库自动备份，并可能挤掉最旧的已有自动备份（弹窗承诺「已有备份仍将保留」）。
  */
 export async function clearAllData(): Promise<void> {
   const tables = [
@@ -26,12 +29,12 @@ export async function clearAllData(): Promise<void> {
     // 仅用于撤回提炼词，不清空
     db.categories,
   ]
-  await db.transaction('rw', tables, async () => {
+  await withAutoBackupPaused(() => db.transaction('rw', tables, async () => {
     await revokePromotedKeywords()
     for (const table of tables) {
       if (table !== db.categories) await table.clear()
     }
-  })
+  }))
 }
 
 async function revokePromotedKeywords(): Promise<void> {

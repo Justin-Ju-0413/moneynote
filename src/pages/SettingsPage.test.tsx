@@ -50,16 +50,19 @@ describe('SettingsPage 危险区「清除所有数据」', () => {
     renderPage()
     await user.click(screen.getByRole('tab', { name: '危险区' }))
 
-    // 入口文案明确告知会删除学习规则 / AI 用量，并说明保留项
+    // 入口文案明确告知会删除学习规则 / AI 用量 / AI 建议 / 疑似重复记录，并说明保留项（含去重策略）
     const row = screen.getByText('清除所有数据').closest('div')!.parentElement!
     expect(row).toHaveTextContent('学习规则')
     expect(row).toHaveTextContent('AI 用量')
-    expect(row).toHaveTextContent('保留分类、模板、设置与备份')
+    expect(row).toHaveTextContent('AI 建议')
+    expect(row).toHaveTextContent('疑似重复记录')
+    expect(row).toHaveTextContent('核对记录')
+    expect(row).toHaveTextContent('保留分类、模板、去重策略、设置与备份')
     await user.click(screen.getByText('清除所有数据'))
 
     const dialog = screen.getByRole('dialog', { name: '清除所有数据' })
-    expect(dialog).toHaveTextContent('AI 用量记录、学习规则')
-    expect(dialog).toHaveTextContent('分类、账单模板、设置（含 AI 配置）和已有备份仍将保留')
+    expect(dialog).toHaveTextContent('AI 用量记录、AI 建议、疑似重复记录、学习规则')
+    expect(dialog).toHaveTextContent('分类、账单模板、去重策略、设置（含 AI 配置）和已有备份仍将保留')
 
     // 取消：数据不动
     await user.click(within(dialog).getByRole('button', { name: '取消' }))

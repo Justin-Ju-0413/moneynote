@@ -16,11 +16,30 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 let autoTimer: ReturnType<typeof setTimeout> | null = null
 let isRestoring = false
+let autoPauseCount = 0
 let autoEnabled = true
 let initialized = false
 
 export function setAutoBackupEnabled(enabled: boolean): void {
   autoEnabled = enabled
+}
+
+/**
+ * 在回调执行期间暂停自动备份（清除数据等整体清空操作使用）：
+ * 清空本身不应在 60 秒后生成一份空库自动备份、并让 pruneBackups 挤掉最旧的已有自动备份。
+ * 进入时同时取消尚未触发的待备份计时器（它要快照的数据即将被清除）。
+ */
+export async function withAutoBackupPaused<T>(fn: () => Promise<T>): Promise<T> {
+  autoPauseCount++
+  if (autoTimer) {
+    clearTimeout(autoTimer)
+    autoTimer = null
+  }
+  try {
+    return await fn()
+  } finally {
+    autoPauseCount--
+  }
 }
 
 interface BackupPayload {
@@ -201,11 +220,11 @@ export async function restoreBackupPayload(text: string): Promise<void> {
 }
 
 function scheduleAutoBackup(): void {
-  if (!autoEnabled || isRestoring) return
+  if (!autoEnabled || isRestoring || autoPauseCount > 0) return
   if (autoTimer) clearTimeout(autoTimer)
   autoTimer = setTimeout(() => {
-    createBackup('auto').catch(() => {})
     autoTimer = null
+    return createBackup('auto').catch(() => {})
   }, DEBOUNCE_MS)
 }
 

@@ -34,7 +34,7 @@ npm run desktop:install # 把构建好的 MoneyNote.app 安装到 /Applications
 
 ## 测试约定
 
-- 单测：`src/**/*.test.ts(x)`，vitest + fake-indexeddb + Testing Library；DB 契约、解析器、去重、备份、发布脚本（纯逻辑 + 编排层）均有覆盖（538 个用例，以 `npm test` 实际运行数为准；`npx vitest list` 不展开 `it.each` 参数化用例，行数会偏少）。
+- 单测：`src/**/*.test.ts(x)`，vitest + fake-indexeddb + Testing Library；DB 契约、解析器、去重、备份、发布脚本（纯逻辑 + 编排层）均有覆盖（540 个用例，以 `npm test` 实际运行数为准；`npx vitest list` 不展开 `it.each` 参数化用例，行数会偏少）。
 - E2E：`e2e/specs/*.spec.ts`，Playwright + mock LLM 拦截，不消耗真实 API；CI `e2e` job 自动运行，失败上传 `playwright-report/`。
 - 新增功能必须带测试（DB 层契约单测 + 关键路径 E2E）。
 

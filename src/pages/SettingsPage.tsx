@@ -144,7 +144,7 @@ export function SettingsPage() {
   const handleClearData = () => {
     setConfirmAction({
       title: '清除所有数据',
-      message: '确定清除全部交易、预算、退款关联、月结、核对记录、对话、草稿、历史回执、AI 用量记录、学习规则和缓存吗？分类、账单模板、设置（含 AI 配置）和已有备份仍将保留。',
+      message: '确定清除全部交易、预算、退款关联、月结、核对记录、对话、草稿、历史回执、AI 用量记录、AI 建议、疑似重复记录、学习规则和缓存吗？分类、账单模板、去重策略、设置（含 AI 配置）和已有备份仍将保留。',
       confirmText: '清除',
       danger: true,
       onConfirm: async () => {
@@ -181,7 +181,7 @@ export function SettingsPage() {
     },
     {
       title: '清除所有数据',
-      desc: '删除交易、预算、退款关联、月结、对话、导入记录、学习规则、AI 用量和缓存；保留分类、模板、设置与备份，建议先备份',
+      desc: '删除交易、预算、退款关联、月结、核对记录、对话、导入记录、AI 建议、疑似重复记录、学习规则、AI 用量和缓存；保留分类、模板、去重策略、设置与备份，建议先备份',
       action: handleClearData,
       danger: true,
     },
